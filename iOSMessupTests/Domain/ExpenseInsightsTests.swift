@@ -37,7 +37,7 @@ struct ExpenseInsightsTests {
         #expect(Insight.make(from: summary, monthlyLimit: 1000).isEmpty)
     }
 
-    @Test func ordersProjectionChangeThenTopCategory() {
+    @Test func ordersProjectionTopCategoryThenDailyAverage() {
         let summary = november(now: date(2026, 11, 10), expenses: [
             expense(100, on: date(2026, 10, 5)),
             expense(60, on: date(2026, 11, 2), category: .travel),
@@ -48,20 +48,18 @@ struct ExpenseInsightsTests {
 
         #expect(insights.count == 3)
         #expect(insights[0] == .projection(300, budgetLimit: nil))
-        #expect(insights[1] == .changeVersusPrevious(0))
-        #expect(insights[2] == .topCategory(.travel, share: 0.6))
+        #expect(insights[1] == .topCategory(.travel, share: 0.6))
+        #expect(insights[2] == .dailyAverage(10))
     }
 
-    @Test func capsAtThreeInsights() {
+    @Test func neverRepeatsTheChangeShownByTheSpentCard() {
         let summary = november(now: date(2026, 11, 10), expenses: [
             expense(100, on: date(2026, 10, 5)),
             expense(50, on: date(2026, 11, 2))
         ])
 
-        let insights = Insight.make(from: summary, monthlyLimit: 500)
-
-        #expect(insights.count == Insight.maximumCount)
-        #expect(!insights.contains { if case .dailyAverage = $0 { true } else { false } })
+        #expect(summary.changeVersusPrevious != nil)
+        #expect(Insight.make(from: summary, monthlyLimit: 500).count == 3)
     }
 
     @Test func projectionCarriesTheMonthlyLimit() {
@@ -87,12 +85,11 @@ struct ExpenseInsightsTests {
         #expect(insights == [.topCategory(.food, share: 1), .dailyAverage(3)])
     }
 
-    @Test func missingPreviousDataOmitsChange() {
+    @Test func withoutPreviousDataKeepsTheOtherInsights() {
         let summary = november(now: date(2026, 11, 10), expenses: [expense(100, on: date(2026, 11, 2))])
 
         let insights = Insight.make(from: summary, monthlyLimit: nil)
 
-        #expect(!insights.contains { if case .changeVersusPrevious = $0 { true } else { false } })
         #expect(insights == [.projection(300, budgetLimit: nil),
                              .topCategory(.food, share: 1),
                              .dailyAverage(10)])

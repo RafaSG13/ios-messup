@@ -11,12 +11,13 @@ import SwiftUI
 
 struct AddExpenseSheetModifier: ViewModifier {
     @Binding var isPresented: Bool
+    var entry: ExpenseFormView.Entry
     var onSubmit: (_ expense: Expense) async throws -> Void
 
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $isPresented) {
-                ExpenseFormView(mode: .add, onSubmit: onSubmit)
+                ExpenseFormView(mode: .add, entry: entry, onSubmit: onSubmit)
             }
     }
 }
@@ -38,8 +39,11 @@ struct EditExpenseSheetModifier: ViewModifier {
 // MARK: - View API
 
 extension View {
-    func addExpenseSheet(isPresented: Binding<Bool>, onSubmit: @escaping (_ expense: Expense) async throws -> Void) -> some View {
-        modifier(AddExpenseSheetModifier(isPresented: isPresented, onSubmit: onSubmit))
+    /// `entry` picks the capture path the form opens straight into (scan, photo, describe); default is the plain form.
+    func addExpenseSheet(isPresented: Binding<Bool>,
+                         entry: ExpenseFormView.Entry = .manual,
+                         onSubmit: @escaping (_ expense: Expense) async throws -> Void) -> some View {
+        modifier(AddExpenseSheetModifier(isPresented: isPresented, entry: entry, onSubmit: onSubmit))
     }
 
     func editExpenseSheet(item: Binding<Expense?>, onSubmit: @escaping (_ expense: Expense) async throws -> Void) -> some View {

@@ -10,12 +10,15 @@ import MUDesignSystem
 
 // MARK: - ExpenseListRow
 
-/// Expense cell that opens the edit sheet on tap and deletes on swipe.
+/// Expense cell that opens the edit sheet on tap and deletes on swipe. A delete can be undone (shake to undo) and a
+/// failed one offers "Try Again".
 struct ExpenseListRow: View {
     @Environment(\.expenseService) private var expenseService
+    @Environment(\.undoManager) private var undoManager
+    @State private var deleteError: (any Error)?
+    @State private var deleteCount = 0
     let expense: Expense
     @Binding var selectedItem: Expense?
-    @Binding var error: (any Error)?
 
     var body: some View {
         ExpenseCellView(expense: expense)
@@ -23,14 +26,22 @@ struct ExpenseListRow: View {
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button("Delete", role: .destructive, action: delete)
             }
+            .sensoryFeedback(.success, trigger: deleteCount)
+            .errorAlert("Couldn't delete expense", error: $deleteError, retry: delete)
     }
 
     private func delete() {
+        let service = expenseService
+        let expense = expense
         Task {
             do {
-                try await expenseService.delete(expense)
+                try await service.delete(expense)
+                deleteCount += 1
+                undoManager?.registerDeletion(named: "Delete Expense") {
+                    try? await service.addExpense(expense)
+                }
             } catch {
-                self.error = error
+                deleteError = error
             }
         }
     }
@@ -40,7 +51,7 @@ struct ExpenseListRow: View {
 
 #Preview {
     List {
-        ExpenseListRow(expense: .mock, selectedItem: .constant(nil), error: .constant(nil))
+        ExpenseListRow(expense: .mock, selectedItem: .constant(nil))
     }
     .listStyle(.insetGrouped)
 }

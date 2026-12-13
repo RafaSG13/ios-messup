@@ -20,6 +20,15 @@ struct ExpenseFormView: View {
         case edit(Expense)
     }
 
+    /// How the add form opens: the plain form, or straight into a quick-add capture path (only honored in add mode
+    /// while Apple Intelligence is available).
+    enum Entry {
+        case manual
+        case describe
+        case photo
+        case scan
+    }
+
     /// Who set the current category. A saved expense (edit) and any manual pick are never overwritten.
     fileprivate enum CategorySource {
         case automatic
@@ -39,10 +48,12 @@ struct ExpenseFormView: View {
     @State private var error: (any Error)?
 
     private let mode: Mode
+    private let entry: Entry
     private let onSubmit: (_ expense: Expense) async throws -> Void
 
-    init(mode: Mode, onSubmit: @escaping (_ expense: Expense) async throws -> Void) {
+    init(mode: Mode, entry: Entry = .manual, onSubmit: @escaping (_ expense: Expense) async throws -> Void) {
         self.mode = mode
+        self.entry = entry
         self.onSubmit = onSubmit
         switch mode {
         case .add:
@@ -66,7 +77,7 @@ struct ExpenseFormView: View {
         NavigationStack {
             Form {
                 if showsIntelligence {
-                    ExpenseQuickFillSection(error: $error, onDraft: apply)
+                    ExpenseQuickFillSection(entry: entry, error: $error, onDraft: apply)
                 }
                 ExpenseDetailsSection(name: $name, amount: $amount, date: $date)
                 PaymentMethodSection(paymentMethod: $paymentMethod)
@@ -163,13 +174,25 @@ private struct ExpenseQuickFillSection: View {
     @State private var quickText = ""
     @State private var isGenerating = false
     @State private var photoItem: PhotosPickerItem?
-    @State private var isScanning = false
+    @State private var isScanning: Bool
+    @State private var isPickingPhoto: Bool
+    @FocusState private var isTextFocused: Bool
+    let entry: ExpenseFormView.Entry
     @Binding var error: (any Error)?
     let onDraft: (ExpenseDraft) -> Void
+
+    init(entry: ExpenseFormView.Entry, error: Binding<(any Error)?>, onDraft: @escaping (ExpenseDraft) -> Void) {
+        self.entry = entry
+        self._error = error
+        self.onDraft = onDraft
+        _isScanning = State(initialValue: entry == .scan && DocumentScannerView.isSupported)
+        _isPickingPhoto = State(initialValue: entry == .photo)
+    }
 
     var body: some View {
         Section {
             TextField("Describe it, e.g. Coffee 3.50 by card yesterday", text: $quickText, axis: .vertical)
+                .focused($isTextFocused)
             HStack {
                 Button("Fill in", systemImage: "sparkles", action: fillFromText)
                     .disabled(quickText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isGenerating)
@@ -191,6 +214,8 @@ private struct ExpenseQuickFillSection: View {
         } footer: {
             Text("Check the details before saving.")
         }
+        .photosPicker(isPresented: $isPickingPhoto, selection: $photoItem, matching: .images)
+        .onAppear { isTextFocused = entry == .describe }
         .onChange(of: photoItem) { _, item in
             if let item { read(item) }
         }
