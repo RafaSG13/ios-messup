@@ -22,6 +22,14 @@ final class NotificationService: NotificationServiceProtocol {
         (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
+    func permission() async -> NotificationPermission {
+        switch await center.notificationSettings().authorizationStatus {
+        case .notDetermined: .notDetermined
+        case .denied: .denied
+        default: .granted
+        }
+    }
+
     func postBudgetAlert(_ level: BudgetAlertLevel, spent: Double, limit: Double, currencyCode: String) async {
         let spentText = spent.formattedMoney(code: currencyCode)
         let limitText = limit.formattedMoney(code: currencyCode)

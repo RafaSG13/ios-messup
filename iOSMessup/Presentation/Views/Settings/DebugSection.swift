@@ -14,7 +14,6 @@ struct DebugSection: View {
     @Environment(\.incomeService) private var incomeService
     @Environment(\.debtsService) private var debtsService
     @AppStorage(DebugSeeder.autoSeedKey) private var isAutoSeedOn = true
-    @State private var isConfirmingDelete = false
     @State private var error: (any Error)?
 
     private var isLocal: Bool { MUEnvironmentConfigurator.current == .local }
@@ -27,14 +26,6 @@ struct DebugSection: View {
                 Button("Replace with sample data") {
                     run { try DebugSeeder.replaceWithSampleData(in: .shared) }
                 }
-                Button("Delete all data", role: .destructive) {
-                    isConfirmingDelete = true
-                }
-            }
-        }
-        .confirmationDialog("Delete all data?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete all data", role: .destructive) {
-                run { try DebugSeeder.deleteAllData(in: .shared) }
             }
         }
         .errorAlert($error)

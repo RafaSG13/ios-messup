@@ -16,6 +16,27 @@ enum IntelligenceAvailability: Equatable {
 }
 
 extension IntelligenceAvailability {
+    /// Short value for the Settings row ("On-device model").
+    var shortStatusText: LocalizedStringKey {
+        switch self {
+        case .available: "Available"
+        case .appleIntelligenceNotEnabled: "Off"
+        case .deviceNotEligible: "Not supported"
+        case .modelNotReady: "Getting ready…"
+        case .unsupportedLanguage: "Language not supported"
+        }
+    }
+
+    /// What to do next; `nil` when available or when nothing can be done. Shown in the Settings section footer.
+    var recoveryText: LocalizedStringKey? {
+        switch self {
+        case .available, .modelNotReady: nil
+        case .appleIntelligenceNotEnabled: "Turn it on in Settings ▸ Apple Intelligence & Siri."
+        case .deviceNotEligible: "This device does not support Apple Intelligence."
+        case .unsupportedLanguage: "Apple Intelligence does not support the current language."
+        }
+    }
+
     /// What the user sees for this state (Settings status row and the assistant tab).
     var statusText: LocalizedStringKey {
         switch self {

@@ -30,7 +30,7 @@ enum DebugSeeder {
     }
 
     static func replaceWithSampleData(in store: LocalStore, now: Date = .now) throws {
-        try deleteAllData(in: store)
+        try DataReset.deleteAllData(in: store)
         let sample = SampleDataGenerator.make(now: now)
         let context = store.context
         sample.expenses.forEach { context.insert(ExpenseRecord($0)) }
@@ -38,16 +38,6 @@ enum DebugSeeder {
         sample.people.forEach { context.insert(PersonRecord($0)) }
         sample.debts.forEach { context.insert(DebtEntryRecord($0)) }
         context.insert(BudgetRecord(sample.budget))
-        try context.save()
-    }
-
-    static func deleteAllData(in store: LocalStore) throws {
-        let context = store.context
-        try context.delete(model: ExpenseRecord.self)
-        try context.delete(model: IncomeRecord.self)
-        try context.delete(model: PersonRecord.self)
-        try context.delete(model: DebtEntryRecord.self)
-        try context.delete(model: BudgetRecord.self)
         try context.save()
     }
 
