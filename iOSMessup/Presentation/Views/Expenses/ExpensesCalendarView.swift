@@ -9,12 +9,35 @@ import MUDesignSystem
 // MARK: - ExpensesCalendarView
 
 /// A month as a grid where every day is tinted by how much was spent (the more, the stronger), with the expenses of
-/// the selected day listed below. `anchor` is shared with the overview, so both show the same month.
+/// the selected day listed below. Pushed from the overview; it keeps its own month, so going back and forth here
+/// does not move the overview's period.
 struct ExpensesCalendarView: View {
-    @Binding var anchor: Date
-    @Binding var selectedItem: Expense?
-    @Binding var error: (any Error)?
+    @Environment(\.expenseService) private var expenseService
+    @State private var anchor: Date
     @State private var selectedDay: Date?
+    @State private var selectedItem: Expense?
+
+    init(anchor: Date) {
+        _anchor = State(initialValue: anchor)
+    }
+
+    var body: some View {
+        CalendarContent(anchor: $anchor, selectedDay: $selectedDay, selectedItem: $selectedItem)
+            .navigationTitle("Calendar")
+            .navigationBarTitleDisplayMode(.inline)
+            .editExpenseSheet(item: $selectedItem,
+                              onSubmit: expenseService.updateExpense(with:))
+    }
+}
+
+// MARK: - CalendarContent
+
+/// Reads the expenses to pick the day shown, so editing the screen state does not touch the service.
+private struct CalendarContent: View {
+    @Environment(\.expenseService) private var expenseService
+    @Binding var anchor: Date
+    @Binding var selectedDay: Date?
+    @Binding var selectedItem: Expense?
 
     var body: some View {
         let month = CalendarMonth(containing: anchor)
@@ -31,17 +54,20 @@ struct ExpensesCalendarView: View {
                 .clearListRow(insets: EdgeInsets())
             }
             if let day {
-                CalendarDaySection(day: day, selectedItem: $selectedItem, error: $error)
+                CalendarDaySection(day: day, selectedItem: $selectedItem)
             }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(MUSpacer.size04)
     }
 
-    /// The tapped day when it belongs to the month shown, otherwise today when the month is the current one.
+    /// The tapped day when it belongs to the month shown; otherwise today for the current month, or the day with
+    /// the highest spending, so the list below the grid is never empty for a month with expenses.
     private func effectiveDay(in period: Period) -> Date? {
         if let selectedDay, period.contains(selectedDay) { return selectedDay }
-        return period.contains(.now) ? period.calendar.startOfDay(for: .now) : nil
+        if period.contains(.now) { return period.calendar.startOfDay(for: .now) }
+        let totals = expenseService.expenses.filter { period.contains($0.date) }.totalsByDay(using: period.calendar)
+        return totals.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
     }
 }
 
@@ -61,9 +87,21 @@ private struct CalendarMonthHeader: View {
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
             Spacer()
-            Text(period.start, format: .dateTime.month(.wide).year())
-                .font(.headline)
+            if period.contains(.now) {
+                Text(period.start, format: .dateTime.month(.wide).year())
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+            } else {
+                Button { anchor = .now } label: {
+                    Text(period.start, format: .dateTime.month(.wide).year())
+                        .font(.headline)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityHint("Go to current period")
                 .accessibilityAddTraits(.isHeader)
+            }
             Spacer()
             Button("Next period", systemImage: "chevron.right") {
                 anchor = period.next().start
@@ -122,6 +160,8 @@ private struct CalendarMonthGrid: View {
 private struct CalendarDayCell: View {
     @Environment(\.currencyCode) private var currencyCode
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .callout) private var todayMarkerSize: CGFloat = 28
     let day: Date
     let amount: Double
     /// The biggest day of the month, which gets the strongest tint.
@@ -131,6 +171,7 @@ private struct CalendarDayCell: View {
 
     private enum ViewTraits {
         static let maximumTint = 0.5
+        static let maximumDarkTint = 0.35
         static let minimumTint = 0.12
         static let selectionWidth: CGFloat = 2
     }
@@ -138,9 +179,14 @@ private struct CalendarDayCell: View {
     var body: some View {
         Button { onSelect(day) } label: {
             VStack(spacing: 0) {
+                let isToday = Calendar.current.isDateInToday(day)
                 Text(day, format: .dateTime.day())
-                    .font(.callout.weight(Calendar.current.isDateInToday(day) ? .bold : .regular))
-                    .foregroundStyle(.primary)
+                    .font(.callout.weight(isToday ? .bold : .regular))
+                    .foregroundStyle(isToday ? Color(.systemBackground) : Color.primary)
+                    .frame(minWidth: todayMarkerSize, minHeight: todayMarkerSize)
+                    .background {
+                        if isToday { Circle().fill(Color.accentColor) }
+                    }
                 if !dynamicTypeSize.isAccessibilitySize {
                     // A hidden placeholder keeps every row the same height.
                     Text(amount > 0 ? amount.formattedCompactMoney(code: currencyCode) : "0")
@@ -173,7 +219,8 @@ private struct CalendarDayCell: View {
     private var tint: Color {
         guard amount > 0, maximum > 0 else { return .clear }
         let intensity = (amount / maximum).squareRoot()
-        let range = ViewTraits.maximumTint - ViewTraits.minimumTint
+        let maximum = colorScheme == .dark ? ViewTraits.maximumDarkTint : ViewTraits.maximumTint
+        let range = maximum - ViewTraits.minimumTint
         return Color.accentColor.opacity(ViewTraits.minimumTint + range * intensity)
     }
 }
@@ -186,7 +233,6 @@ private struct CalendarDaySection: View {
     @Environment(\.currencyCode) private var currencyCode
     let day: Date
     @Binding var selectedItem: Expense?
-    @Binding var error: (any Error)?
 
     var body: some View {
         let calendar = Calendar.current
@@ -201,7 +247,7 @@ private struct CalendarDaySection: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(expenses) { expense in
-                ExpenseListRow(expense: expense, selectedItem: $selectedItem, error: $error)
+                ExpenseListRow(expense: expense, selectedItem: $selectedItem)
             }
         } header: {
             HStack(alignment: .firstTextBaseline) {
@@ -224,15 +270,13 @@ private struct CalendarDaySection: View {
 
 #Preview("Mock data") {
     NavigationStack {
-        ExpensesCalendarView(anchor: .constant(.now), selectedItem: .constant(nil), error: .constant(nil))
-            .navigationTitle("Expenses")
+        ExpensesCalendarView(anchor: .now)
     }
 }
 
 #Preview("Accessibility size") {
     NavigationStack {
-        ExpensesCalendarView(anchor: .constant(.now), selectedItem: .constant(nil), error: .constant(nil))
-            .navigationTitle("Expenses")
+        ExpensesCalendarView(anchor: .now)
     }
     .dynamicTypeSize(.accessibility3)
 }

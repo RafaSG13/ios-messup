@@ -5,6 +5,7 @@
 //  Created by Rafael Serrano Gamarra on 17/11/26.
 //
 
+import Accessibility
 import Charts
 import SwiftUI
 import MUDesignSystem
@@ -24,24 +25,46 @@ struct CumulativeSpendingChart: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         } else {
-            CumulativeSpendingPlot(summary: summary, monthlyLimit: monthlyLimit)
+            VStack(alignment: .leading, spacing: MUSpacer.size03) {
+                ChartLegend(kind: summary.period.kind)
+                CumulativeSpendingPlot(summary: summary, monthlyLimit: monthlyLimit)
+            }
         }
     }
 }
 
-// MARK: - CumulativeSpendingChartSizer
+// MARK: - ChartLegend
 
-/// Takes the same space as `CumulativeSpendingChart` without building the chart. For hidden copies that only exist
-/// to measure a container.
-struct CumulativeSpendingChartSizer: View {
-    let summary: PeriodSummary
+/// Names the two lines: the solid accent one is the period in progress, the dashed one the previous period.
+private struct ChartLegend: View {
+    let kind: PeriodKind
 
     var body: some View {
-        if summary.spent == 0 {
-            Text("No expenses in this period.")
-                .font(.subheadline)
-        } else {
-            Color.clear.frame(minHeight: CumulativeSpendingPlot.minimumHeight)
+        HStack(spacing: MUSpacer.size04) {
+            HStack(spacing: MUSpacer.size02) {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 18, height: 3)
+                kind.currentName
+            }
+            HStack(spacing: MUSpacer.size02) {
+                Line()
+                    .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .frame(width: 18, height: 3)
+                kind.previousName
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+    }
+
+    private nonisolated struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
         }
     }
 }
@@ -119,13 +142,15 @@ private struct CumulativeSpendingPlot: View {
                     .lineStyle(StrokeStyle(lineWidth: 2))
             }
             if let monthlyLimit {
+                // Orange/red only once the limit is at risk; a calm secondary line while it is not.
+                let limitStyle = limitStyle(for: monthlyLimit)
                 RuleMark(y: .value("Monthly limit", monthlyLimit))
-                    .foregroundStyle(Color.designSystem.warning)
+                    .foregroundStyle(limitStyle)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: ViewTraits.limitDash))
                     .annotation(position: .top, alignment: .trailing, spacing: 2) {
                         Text("Limit \(monthlyLimit.formattedCompactMoney(code: currencyCode))")
                             .font(.caption2)
-                            .foregroundStyle(Color.designSystem.warning)
+                            .foregroundStyle(limitStyle)
                     }
             }
             if let day = selection {
@@ -166,9 +191,14 @@ private struct CumulativeSpendingPlot: View {
         }
         .frame(minHeight: ViewTraits.chartMinimumHeight)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Cumulative spending")
-        .accessibilityValue(accessibilitySummary)
+        .accessibilityChartDescriptor(CumulativeChartDescriptor(summary: summary,
+                                                                 summaryText: accessibilitySummary,
+                                                                 currencyCode: currencyCode))
+    }
+
+    private func limitStyle(for limit: Double) -> AnyShapeStyle {
+        let state = BudgetProgress(spent: summary.spent, limit: limit).state
+        return state == .ok ? AnyShapeStyle(.secondary) : AnyShapeStyle(state.tint)
     }
 
     /// The selected day clamped to the period.
@@ -199,6 +229,35 @@ private struct CumulativeSpendingPlot: View {
             parts.append(String(localized: "Monthly limit \(monthlyLimit.formattedMoney(code: currencyCode))"))
         }
         return parts.formatted(.list(type: .and, width: .narrow))
+    }
+}
+
+// MARK: - CumulativeChartDescriptor
+
+/// Audio Graphs support: the running total of this period, one point per day.
+private struct CumulativeChartDescriptor: AXChartDescriptorRepresentable {
+    let summary: PeriodSummary
+    let summaryText: String
+    let currencyCode: String
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let days = summary.cumulativeSpend
+        let maximum = max(days.map(\.amount).max() ?? 0, 1)
+        let xAxis = AXNumericDataAxisDescriptor(title: String(localized: "Day"),
+                                                range: 1...Double(max(summary.period.dayCount, 2)),
+                                                gridlinePositions: []) { "\(Int($0))" }
+        let yAxis = AXNumericDataAxisDescriptor(title: String(localized: "Spent"),
+                                                range: 0...maximum,
+                                                gridlinePositions: []) { $0.formattedMoney(code: currencyCode) }
+        let series = AXDataSeriesDescriptor(name: String(localized: "Cumulative spending"),
+                                            isContinuous: true,
+                                            dataPoints: days.map { AXDataPoint(x: Double($0.day), y: $0.amount) })
+        return AXChartDescriptor(title: String(localized: "Cumulative spending"),
+                                 summary: summaryText,
+                                 xAxis: xAxis,
+                                 yAxis: yAxis,
+                                 additionalAxes: [],
+                                 series: [series])
     }
 }
 

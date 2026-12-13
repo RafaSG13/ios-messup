@@ -12,29 +12,16 @@ import MUDesignSystem
 
 /// One localized sentence with a symbol per `Insight`.
 struct ExpenseInsightsCard: View {
-    @Environment(\.intelligenceService) private var intelligenceService
-
     let insights: [Insight]
-    let summary: PeriodSummary
-    /// The overall monthly limit, `nil` outside months or without a budget.
-    let monthlyLimit: Double?
 
     var body: some View {
         MUCard("Insights") {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: MUSpacer.size04) {
-                    ForEach(insights, id: \.self) { insight in
-                        InsightRowView(insight: insight, kind: summary.period.kind)
-                    }
-                }
-                if intelligenceService.availability == .available {
-                    Spacer(minLength: MUSpacer.size04)
-                    Divider()
-                    InsightsSummaryView(summary: summary, monthlyLimit: monthlyLimit)
-                        .padding(.top, MUSpacer.size04)
+            VStack(alignment: .leading, spacing: MUSpacer.size04) {
+                ForEach(insights, id: \.self) { insight in
+                    InsightRowView(insight: insight)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 }
@@ -45,7 +32,6 @@ private struct InsightRowView: View {
     @Environment(\.currencyCode) private var currencyCode
     @ScaledMetric(relativeTo: .subheadline) private var iconWidth: CGFloat = 20
     let insight: Insight
-    let kind: PeriodKind
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MUSpacer.size03) {
@@ -64,7 +50,6 @@ private struct InsightRowView: View {
     private var symbol: String {
         switch insight {
         case .topCategory(let category, _): category.icon
-        case .changeVersusPrevious(let change): change < 0 ? "arrow.down.right" : "arrow.up.right"
         case .projection: "chart.line.uptrend.xyaxis"
         case .dailyAverage: "calendar"
         }
@@ -75,8 +60,6 @@ private struct InsightRowView: View {
         case .topCategory(let category, let share):
             let percent = share.formatted(.percent.precision(.fractionLength(0)))
             return Text("\(category.rawValue) is your top category, \(percent) of your spending")
-        case .changeVersusPrevious(let change):
-            return kind.changeText(change)
         case .projection(let projected, let limit):
             let amount = projected.formattedMoney(code: currencyCode)
             guard let limit else { return Text("At this pace you will spend \(amount) by the end of the period") }
@@ -92,8 +75,9 @@ private struct InsightRowView: View {
 
 // MARK: - InsightsSummaryView
 
-/// Apple Intelligence summary of the period. Streamed text re-renders only this view.
-private struct InsightsSummaryView: View {
+/// Apple Intelligence summary of the period in its own list section, so it can grow freely and keeps its state
+/// while the user scrolls. Streamed text re-renders only this view. Hidden unless Apple Intelligence is available.
+struct InsightsSummarySection: View {
     @Environment(\.currencyCode) private var currencyCode
     @Environment(\.intelligenceService) private var intelligenceService
     @State private var generatedSummary = ""
@@ -104,25 +88,28 @@ private struct InsightsSummaryView: View {
     let monthlyLimit: Double?
 
     var body: some View {
-        Group {
-            if generatedSummary.isEmpty && summaryTask == nil {
-                Button("Summarize", systemImage: "sparkles", action: summarize)
-                    .buttonStyle(.bordered)
-            } else {
-                VStack(alignment: .leading, spacing: MUSpacer.size03) {
-                    if generatedSummary.isEmpty {
-                        ProgressView()
-                    } else {
-                        Text(generatedSummary)
-                            .font(.subheadline)
+        if intelligenceService.availability == .available {
+            Section {
+                if generatedSummary.isEmpty && summaryTask == nil {
+                    Button("Summarize", systemImage: "sparkles", action: summarize)
+                } else {
+                    VStack(alignment: .leading, spacing: MUSpacer.size03) {
+                        if generatedSummary.isEmpty {
+                            ProgressView()
+                        } else {
+                            Text(generatedSummary)
+                                .font(.subheadline)
+                        }
+                        IntelligenceDisclaimer()
                     }
-                    IntelligenceDisclaimer()
                 }
+            } header: {
+                Text("Summary")
             }
+            .onChange(of: summary.period) { resetSummary() }
+            .onChange(of: summary.spent) { resetSummary() }
+            .errorAlert("Couldn't summarize", error: $error)
         }
-        .onChange(of: summary.period) { resetSummary() }
-        .onChange(of: summary.spent) { resetSummary() }
-        .errorAlert($error)
     }
 
     private func summarize() {
@@ -152,38 +139,26 @@ private struct InsightsSummaryView: View {
 
 #Preview("Insights") {
     ExpenseInsightsCard(insights: [.projection(2400, budgetLimit: 2000),
-                                   .changeVersusPrevious(-0.12),
-                                   .topCategory(.food, share: 0.42)],
-                        summary: ExpenseInsightsCard.previewSummary(kind: .month),
-                        monthlyLimit: 2000)
+                                   .topCategory(.food, share: 0.42),
+                                   .dailyAverage(40)])
         .padding()
-}
-
-#Preview("Apple Intelligence off") {
-    ExpenseInsightsCard(insights: [.dailyAverage(40)],
-                        summary: ExpenseInsightsCard.previewSummary(kind: .month),
-                        monthlyLimit: nil)
-        .padding()
-        .environment(\.intelligenceService, MockIntelligenceService(availability: .deviceNotEligible))
 }
 
 #Preview("Accessibility size") {
     ScrollView {
         ExpenseInsightsCard(insights: [.projection(1200, budgetLimit: nil),
-                                       .dailyAverage(40),
-                                       .changeVersusPrevious(0.3)],
-                            summary: ExpenseInsightsCard.previewSummary(kind: .week),
-                            monthlyLimit: nil)
+                                       .dailyAverage(40)])
             .padding()
     }
     .dynamicTypeSize(.accessibility3)
 }
 
-private extension ExpenseInsightsCard {
-    static func previewSummary(kind: PeriodKind) -> PeriodSummary {
-        PeriodSummary(period: Period(kind: kind, containing: .now),
-                      expenses: Expense.mockArray,
-                      incomes: [],
-                      debts: [])
+#Preview("Summary section") {
+    List {
+        InsightsSummarySection(summary: PeriodSummary(period: Period(kind: .month, containing: .now),
+                                                      expenses: Expense.mockArray,
+                                                      incomes: [],
+                                                      debts: []),
+                               monthlyLimit: 2000)
     }
 }
