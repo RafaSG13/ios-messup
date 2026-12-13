@@ -56,13 +56,14 @@ struct IncomeServiceLocalTests {
         #expect(service.incomes == [older, newer])
     }
 
-    @Test func filteredIncomesIgnoresTermsOfThreeCharactersOrLess() async throws {
+    @Test func filteredIncomesMatchesConceptOrSourceFromTwoCharacters() async throws {
         let service = IncomeService(store: LocalStore(storage: .inMemory))
         try await service.createIncome(makeIncome("Salary"))
-        try await service.createIncome(makeIncome("Gift"))
+        try await service.createIncome(Income(concept: "Present", amount: 5, date: .now, source: .gifts))
 
-        #expect(service.filteredIncomes(on: "gif").count == 2)
         #expect(service.filteredIncomes(on: "").count == 2)
+        #expect(service.filteredIncomes(on: "s").count == 2)
+        #expect(service.filteredIncomes(on: "gi").map(\.concept) == ["Present"])
         #expect(service.filteredIncomes(on: "sala").map(\.concept) == ["Salary"])
     }
 

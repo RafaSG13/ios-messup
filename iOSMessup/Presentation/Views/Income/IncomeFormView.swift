@@ -10,7 +10,7 @@ import MUDesignSystem
 
 struct IncomeFormView: View {
     enum Mode {
-        case add
+        case add(defaultDate: Date = .now, defaultSource: IncomeSource = .salary)
         case edit(Income)
     }
 
@@ -30,11 +30,11 @@ struct IncomeFormView: View {
         self.mode = mode
         self.onSubmit = onSubmit
         switch mode {
-        case .add:
+        case .add(let defaultDate, let defaultSource):
             _concept = State(initialValue: "")
             _amount = State(initialValue: 0)
-            _date = State(initialValue: Date())
-            _source = State(initialValue: .other)
+            _date = State(initialValue: defaultDate)
+            _source = State(initialValue: defaultSource)
         case .edit(let income):
             _concept = State(initialValue: income.concept)
             _amount = State(initialValue: income.amount)
@@ -56,7 +56,7 @@ struct IncomeFormView: View {
                 Section("Source") {
                     Picker("Source", selection: $source) {
                         ForEach(IncomeSource.allCases, id: \.self) { source in
-                            MUTintedLabel(source.rawValue, systemImage: source.icon, tint: source.color)
+                            MUTintedLabel(String(localized: source.title), systemImage: source.icon, tint: source.color)
                                 .tag(source)
                         }
                     }
@@ -70,7 +70,7 @@ struct IncomeFormView: View {
                             onCancel: { dismiss() },
                             onSave: save)
             }
-            .errorAlert($error)
+            .errorAlert("Couldn't save income", error: $error)
         }
     }
 }
@@ -113,7 +113,7 @@ private extension IncomeFormView {
 // MARK: - Preview
 
 #Preview("Add") {
-    IncomeFormView(mode: .add) { _ in }
+    IncomeFormView(mode: .add()) { _ in }
 }
 
 #Preview("Edit") {
