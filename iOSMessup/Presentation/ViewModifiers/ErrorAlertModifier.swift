@@ -10,11 +10,16 @@ import SwiftUI
 // MARK: - ErrorAlertModifier
 
 struct ErrorAlertModifier: ViewModifier {
+    let title: LocalizedStringKey
     @Binding var error: (any Error)?
+    let retry: (() -> Void)?
 
     func body(content: Content) -> some View {
         content
-            .alert("Something went wrong", isPresented: isPresented) {
+            .alert(title, isPresented: isPresented) {
+                if let retry {
+                    Button("Try Again", action: retry)
+                }
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(error?.localizedDescription ?? "")
@@ -28,9 +33,17 @@ struct ErrorAlertModifier: ViewModifier {
 }
 
 extension View {
-    /// Shows an alert while `error` is non-nil and clears it on dismiss.
+    /// Shows an alert titled "Something went wrong" while `error` is non-nil and clears it on dismiss.
     func errorAlert(_ error: Binding<(any Error)?>) -> some View {
-        modifier(ErrorAlertModifier(error: error))
+        modifier(ErrorAlertModifier(title: "Something went wrong", error: error, retry: nil))
+    }
+
+    /// Same, with a screen-specific title (e.g. "Couldn't save expense") and an optional "Try Again" button
+    /// that runs `retry` after the alert is dismissed.
+    func errorAlert(_ title: LocalizedStringKey,
+                    error: Binding<(any Error)?>,
+                    retry: (() -> Void)? = nil) -> some View {
+        modifier(ErrorAlertModifier(title: title, error: error, retry: retry))
     }
 }
 
@@ -42,5 +55,5 @@ extension View {
     }
 
     return Text("Content")
-        .errorAlert(.constant(PreviewError()))
+        .errorAlert("Couldn't save expense", error: .constant(PreviewError()), retry: {})
 }

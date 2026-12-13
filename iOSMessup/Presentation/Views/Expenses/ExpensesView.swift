@@ -8,68 +8,90 @@
 import SwiftUI
 import MUDesignSystem
 
-// MARK: - ExpensesMode
-
-private enum ExpensesMode {
-    case overview
-    case calendar
-}
-
 // MARK: - ExpensesView
 
-/// Owns the screen state (period, sheets, selection). Every data read lives in `ExpensesDashboard`,
+/// Owns the screen state (sheets, selection) and the toolbar. Every data read lives in `ExpensesDashboard`,
 /// so presenting a sheet does not recompute the summary.
 struct ExpensesView: View {
     @Environment(\.expenseService) private var expenseService
-    @State private var kind = PeriodKind.month
-    @State private var anchor = Date.now
+    @Binding private var kind: PeriodKind
+    @Binding private var anchor: Date
     @State private var shouldPresentAddExpense = false
+    @State private var addEntry = ExpenseFormView.Entry.manual
     @State private var isPresentingBudget = false
     @State private var selectedItem: Expense?
-    @State private var error: (any Error)?
-    @State private var mode = ExpensesMode.overview
+
+    init(kind: Binding<PeriodKind>, anchor: Binding<Date>) {
+        _kind = kind
+        _anchor = anchor
+    }
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch mode {
-                case .overview:
-                    ExpensesDashboard(kind: $kind,
-                                      anchor: $anchor,
-                                      isPresentingAddExpense: $shouldPresentAddExpense,
-                                      isPresentingBudget: $isPresentingBudget,
-                                      selectedItem: $selectedItem,
-                                      error: $error)
-                case .calendar:
-                    ExpensesCalendarView(anchor: $anchor, selectedItem: $selectedItem, error: $error)
-                }
-            }
-            .navigationTitle("Expenses")
-            .navigationBarTitleDisplayMode(.large)
-            .navigationDestination(for: Route.self) { RouteDestinationView(route: $0) }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(mode == .calendar ? "Overview" : "Calendar",
-                           systemImage: mode == .calendar ? "chart.bar" : "calendar") {
-                        mode = mode == .calendar ? .overview : .calendar
+            ExpensesDashboard(kind: $kind,
+                              anchor: $anchor,
+                              isPresentingAddExpense: $shouldPresentAddExpense,
+                              isPresentingBudget: $isPresentingBudget,
+                              selectedItem: $selectedItem)
+                .navigationTitle("Expenses")
+                .navigationBarTitleDisplayMode(.large)
+                .navigationDestination(for: Route.self) { RouteDestinationView(route: $0) }
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        NavigationLink(value: Route.expenseCalendar(anchor: anchor)) {
+                            Label("Calendar", systemImage: "calendar")
+                        }
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        AddExpenseMenu(entry: $addEntry, isPresenting: $shouldPresentAddExpense)
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Add expense", systemImage: "plus") {
-                        shouldPresentAddExpense = true
-                    }
-                    .buttonStyle(.glassProminent)
+                .addExpenseSheet(isPresented: $shouldPresentAddExpense,
+                                 entry: addEntry,
+                                 onSubmit: expenseService.addExpense)
+                .editExpenseSheet(item: $selectedItem,
+                                  onSubmit: expenseService.updateExpense(with:))
+                .sheet(isPresented: $isPresentingBudget) {
+                    BudgetFormView()
                 }
-            }
-            .errorAlert($error)
-            .addExpenseSheet(isPresented: $shouldPresentAddExpense,
-                             onSubmit: expenseService.addExpense)
-            .editExpenseSheet(item: $selectedItem,
-                              onSubmit: expenseService.updateExpense(with:))
-            .sheet(isPresented: $isPresentingBudget) {
-                BudgetFormView()
-            }
         }
+    }
+}
+
+// MARK: - AddExpenseMenu
+
+/// "+" opens the full form; its menu jumps straight into a quick-add capture path when Apple Intelligence can
+/// read it. Without Apple Intelligence it is a plain button.
+private struct AddExpenseMenu: View {
+    @Environment(\.intelligenceService) private var intelligenceService
+    @Binding var entry: ExpenseFormView.Entry
+    @Binding var isPresenting: Bool
+
+    var body: some View {
+        if intelligenceService.availability == .available {
+            Menu {
+                if intelligenceService.canReadImages {
+                    if DocumentScannerView.isSupported {
+                        Button("Scan receipt", systemImage: "doc.viewfinder") { present(.scan) }
+                    }
+                    Button("From photo", systemImage: "photo") { present(.photo) }
+                }
+                Button("Describe it", systemImage: "text.bubble") { present(.describe) }
+            } label: {
+                Label("Add expense", systemImage: "plus")
+            } primaryAction: {
+                present(.manual)
+            }
+            .buttonStyle(.glassProminent)
+        } else {
+            Button("Add expense", systemImage: "plus") { present(.manual) }
+                .buttonStyle(.glassProminent)
+        }
+    }
+
+    private func present(_ newEntry: ExpenseFormView.Entry) {
+        entry = newEntry
+        isPresenting = true
     }
 }
 
@@ -77,33 +99,29 @@ struct ExpensesView: View {
 
 private struct ExpensesDashboard: View {
     @Environment(\.expenseService) private var expenseService
-    @Environment(\.incomeService) private var incomeService
-    @Environment(\.debtsService) private var debtsService
-    @Environment(\.budgetService) private var budgetService
+    @Environment(\.loadStatus) private var loadStatus
+    @Environment(\.retryLoad) private var retryLoad
     @Binding var kind: PeriodKind
     @Binding var anchor: Date
     @Binding var isPresentingAddExpense: Bool
     @Binding var isPresentingBudget: Bool
     @Binding var selectedItem: Expense?
-    @Binding var error: (any Error)?
 
     var body: some View {
-        let period = Period(kind: kind, containing: anchor)
-        let summary = PeriodSummary(period: period,
-                                    expenses: expenseService.expenses,
-                                    incomes: incomeService.incomes,
-                                    debts: debtsService.entries)
-        // The budget only applies to months.
-        let monthlyLimit = kind == .month ? budgetService.budget?.monthlyLimit : nil
-        let categoryLimits: [Category: BudgetProgress] = kind == .month
-            ? Dictionary(uniqueKeysWithValues: summary.categoryTotals.compactMap { item in
-                budgetService.progress(for: item.category, spent: item.amount).map { (item.category, $0) }
-            })
-            : [:]
-
         List {
-            if expenseService.expenses.isEmpty {
-                MUEmptyState("No transactions",
+            if case .error = loadStatus {
+                // A failed load must not look like an empty store: it would invite duplicate entries.
+                ContentUnavailableView {
+                    Label("Couldn't load your expenses", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("Your data is safe. Try again in a moment.")
+                } actions: {
+                    Button("Try Again", action: retryLoad)
+                        .buttonStyle(.borderedProminent)
+                }
+                .clearListRow()
+            } else if expenseService.expenses.isEmpty {
+                MUEmptyState("No expenses",
                              systemImage: "creditcard",
                              description: "Add your first expense to see your spending here.",
                              actionTitle: "Add expense") {
@@ -114,17 +132,11 @@ private struct ExpensesDashboard: View {
                 Section {
                     PeriodPicker(kind: $kind, anchor: $anchor)
                 }
-
-                Section {
-                    ExpensesCarousel(summary: summary,
-                                     monthlyLimit: monthlyLimit,
-                                     showsBudget: kind == .month,
-                                     budgetProgress: kind == .month ? budgetService.progress(spent: summary.spent) : nil,
-                                     isPresentingBudget: $isPresentingBudget)
-                        .clearListRow(insets: EdgeInsets())
-                }
-                ExpensesCategoriesSection(summary: summary, categoryLimits: categoryLimits)
-                RecentExpensesSection(kind: kind, anchor: anchor, selectedItem: $selectedItem, error: $error)
+                ExpensesContent(kind: kind,
+                                anchor: anchor,
+                                isPresentingAddExpense: $isPresentingAddExpense,
+                                isPresentingBudget: $isPresentingBudget,
+                                selectedItem: $selectedItem)
             }
         }
         .listStyle(.insetGrouped)
@@ -132,164 +144,140 @@ private struct ExpensesDashboard: View {
     }
 }
 
-// MARK: - ExpensesCarousel
+// MARK: - ExpensesContent
 
-private enum CarouselPageKind {
-    case spent
-    case spending
-    case insights
+/// The sections under the period picker. A period without spending collapses into one empty state.
+private struct ExpensesContent: View {
+    @Environment(\.expenseService) private var expenseService
+    @Environment(\.incomeService) private var incomeService
+    @Environment(\.debtsService) private var debtsService
+    @Environment(\.budgetService) private var budgetService
+    let kind: PeriodKind
+    let anchor: Date
+    @Binding var isPresentingAddExpense: Bool
+    @Binding var isPresentingBudget: Bool
+    @Binding var selectedItem: Expense?
+
+    var body: some View {
+        let period = Period(kind: kind, containing: anchor)
+        let summary = PeriodSummary(period: period,
+                                    expenses: expenseService.expenses,
+                                    incomes: incomeService.incomes,
+                                    debts: debtsService.entries)
+        // The budget is monthly: months compare with it directly, weeks with the month they fall in.
+        let monthlyLimit = kind == .month ? budgetService.budget?.monthlyLimit : nil
+        let budget = budgetDisplay(summary: summary)
+
+        if summary.spent == 0 {
+            if budgetService.budget != nil {
+                Section {
+                    ExpensesSummaryCard(summary: summary, budget: budget, isPresentingBudget: $isPresentingBudget)
+                        .clearListRow(insets: EdgeInsets())
+                }
+            }
+            Section {
+                MUEmptyState("Nothing spent in \(period.label)",
+                             systemImage: "creditcard",
+                             description: "Expenses you add for this period show up here.",
+                             actionTitle: "Add expense") {
+                    isPresentingAddExpense = true
+                }
+                .clearListRow()
+            }
+        } else {
+            let categoryLimits: [Category: BudgetProgress] = kind == .month
+                ? Dictionary(uniqueKeysWithValues: summary.categoryTotals.compactMap { item in
+                    budgetService.progress(for: item.category, spent: item.amount).map { (item.category, $0) }
+                })
+                : [:]
+
+            ExpensesCardsSection(summary: summary,
+                                 monthlyLimit: monthlyLimit,
+                                 budget: budget,
+                                 isPresentingBudget: $isPresentingBudget)
+            InsightsSummarySection(summary: summary, monthlyLimit: monthlyLimit)
+            ExpensesCategoriesSection(summary: summary, categoryLimits: categoryLimits)
+            RecentExpensesSection(kind: kind, anchor: anchor, selectedItem: $selectedItem)
+        }
+    }
+
+    private func budgetDisplay(summary: PeriodSummary) -> ExpensesSummaryCard.BudgetDisplay {
+        switch kind {
+        case .month:
+            return .monthly(budgetService.progress(spent: summary.spent), title: Text("Budget"))
+        case .week:
+            let month = Period(kind: .month, containing: anchor)
+            let spent = expenseService.expenses.reduce(0) { $0 + (month.contains($1.date) ? $1.amount : 0) }
+            let name = month.start.formatted(.dateTime.month(.wide))
+            return .monthly(budgetService.progress(spent: spent), title: Text("\(name) budget"))
+        case .year:
+            return .notApplicable
+        }
+    }
 }
 
-/// Spent, Spending and Insights as one horizontally paged, endlessly looping card with page dots.
-/// The pages are repeated and the scroll position is moved back to the middle band when it gets near an end.
-private struct ExpensesCarousel: View {
+// MARK: - ExpensesCardsSection
+
+/// Spent, Spending and Insights. Stacked sections on compact width and at accessibility text sizes, side by side
+/// on regular width.
+private struct ExpensesCardsSection: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let summary: PeriodSummary
     let monthlyLimit: Double?
-    let showsBudget: Bool
-    let budgetProgress: BudgetProgress?
+    let budget: ExpensesSummaryCard.BudgetDisplay
     @Binding var isPresentingBudget: Bool
-    @State private var position: Int?
-
-    private enum ViewTraits {
-        static let repeats = 21
-        static let recenterDistance = 5
-    }
 
     var body: some View {
         let insights = Insight.make(from: summary, monthlyLimit: monthlyLimit)
-        let kinds: [CarouselPageKind] = insights.isEmpty ? [.spent, .spending] : [.spent, .spending, .insights]
-        let count = kinds.count
-        let start = (ViewTraits.repeats / 2) * count
 
-        VStack(spacing: MUSpacer.size03) {
-            // Invisible copy of every page: gives the carousel the height of the tallest one. The chart page uses
-            // a stand-in of the same size, so the chart is built once, not twice.
-            ZStack(alignment: .top) {
-                ForEach(kinds, id: \.self) { kind in
-                    CarouselPage(kind: kind,
-                                 summary: summary,
-                                 monthlyLimit: monthlyLimit,
-                                 showsBudget: showsBudget,
-                                 budgetProgress: budgetProgress,
-                                 insights: insights,
-                                 isSizing: true,
-                                 isPresentingBudget: $isPresentingBudget)
-                }
-            }
-            .hidden()
-            .accessibilityHidden(true)
-            .overlay {
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 0) {
-                        ForEach(0..<(count * ViewTraits.repeats), id: \.self) { index in
-                            CarouselPage(kind: kinds[index % count],
-                                         summary: summary,
-                                         monthlyLimit: monthlyLimit,
-                                         showsBudget: showsBudget,
-                                         budgetProgress: budgetProgress,
-                                         insights: insights,
-                                         isSizing: false,
-                                         isPresentingBudget: $isPresentingBudget)
-                                .containerRelativeFrame(.horizontal)
-                                .modifier(CarouselPageTransition())
-                        }
+        if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+            Section {
+                HStack(alignment: .top, spacing: MUSpacer.size04) {
+                    ExpensesSummaryCard(summary: summary, budget: budget, isPresentingBudget: $isPresentingBudget)
+                    SpendingCard(summary: summary, monthlyLimit: monthlyLimit)
+                    if !insights.isEmpty {
+                        ExpenseInsightsCard(insights: insights)
                     }
-                    .scrollTargetLayout()
                 }
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $position)
-                .onAppear { position = start }
-                .onChange(of: count) { position = start }
-                .onChange(of: position) { _, new in
-                    let limit = count * ViewTraits.recenterDistance
-                    guard let new, new < start - limit || new >= start + limit else { return }
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { position = start + new % count }
+                .clearListRow(insets: EdgeInsets())
+            }
+        } else {
+            Section {
+                ExpensesSummaryCard(summary: summary, budget: budget, isPresentingBudget: $isPresentingBudget)
+                    .clearListRow(insets: EdgeInsets())
+            }
+            Section {
+                SpendingCard(summary: summary, monthlyLimit: monthlyLimit)
+                    .clearListRow(insets: EdgeInsets())
+            }
+            if !insights.isEmpty {
+                Section {
+                    ExpenseInsightsCard(insights: insights)
+                        .clearListRow(insets: EdgeInsets())
                 }
             }
-
-            CarouselDots(count: count, selected: (position ?? 0) % count)
         }
     }
 }
 
-// MARK: - CarouselPage
+// MARK: - SpendingCard
 
-private struct CarouselPage: View {
-    let kind: CarouselPageKind
+/// The cumulative chart, titled by what it compares against.
+private struct SpendingCard: View {
     let summary: PeriodSummary
     let monthlyLimit: Double?
-    let showsBudget: Bool
-    let budgetProgress: BudgetProgress?
-    let insights: [Insight]
-    /// True for the hidden copy that only measures the tallest page.
-    let isSizing: Bool
-    @Binding var isPresentingBudget: Bool
 
     var body: some View {
-        // identity change intended: each page is a different card with its own state
-        switch kind {
-        case .spent:
-            ExpensesSummaryCard(summary: summary,
-                                showsBudget: showsBudget,
-                                budgetProgress: budgetProgress,
-                                isPresentingBudget: $isPresentingBudget)
-        case .insights:
-            ExpenseInsightsCard(insights: insights, summary: summary, monthlyLimit: monthlyLimit)
-        case .spending:
-            MUCard("Spending") {
-                if isSizing {
-                    CumulativeSpendingChartSizer(summary: summary)
-                } else {
-                    CumulativeSpendingChart(summary: summary, monthlyLimit: monthlyLimit)
-                }
-            }
+        let title: LocalizedStringKey = switch summary.period.kind {
+        case .week: "Compared with last week"
+        case .month: "Compared with last month"
+        case .year: "Compared with last year"
         }
-    }
-}
 
-// MARK: - CarouselPageTransition
-
-/// Fades and shrinks a page as it leaves the center, so a partial drag blends the two cards.
-private struct CarouselPageTransition: ViewModifier {
-    private enum ViewTraits {
-        static let minimumOpacity = 0.35
-        static let minimumScale = 0.92
-    }
-
-    func body(content: Content) -> some View {
-        content.scrollTransition(axis: .horizontal) { view, phase in
-            let distance = abs(phase.value)
-            return view
-                .opacity(1 - distance * (1 - ViewTraits.minimumOpacity))
-                .scaleEffect(1 - distance * (1 - ViewTraits.minimumScale))
+        MUCard(title) {
+            CumulativeSpendingChart(summary: summary, monthlyLimit: monthlyLimit)
         }
-    }
-}
-
-// MARK: - CarouselDots
-
-private struct CarouselDots: View {
-    let count: Int
-    let selected: Int
-
-    private enum ViewTraits {
-        static let dotSize: CGFloat = 8
-        static let inactiveOpacity = 0.3
-    }
-
-    var body: some View {
-        HStack(spacing: MUSpacer.size03) {
-            ForEach(0..<count, id: \.self) { page in
-                Circle()
-                    .fill(page == selected ? Color.primary : Color.secondary.opacity(ViewTraits.inactiveOpacity))
-                    .frame(width: ViewTraits.dotSize, height: ViewTraits.dotSize)
-            }
-        }
-        .animation(.snappy, value: selected)
-        .accessibilityHidden(true)
     }
 }
 
@@ -302,13 +290,7 @@ private struct ExpensesCategoriesSection: View {
     var body: some View {
         Section {
             MUCard("Categories") {
-                if summary.categoryTotals.isEmpty {
-                    Text("No expenses in this period.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    CategoryBreakdownView(totals: summary.categoryTotals, limit: 5, limitProgress: categoryLimits)
-                }
+                CategoryBreakdownView(totals: summary.categoryTotals, limit: 5, limitProgress: categoryLimits)
             }
             .clearListRow(insets: EdgeInsets())
         }
@@ -323,24 +305,19 @@ private struct RecentExpensesSection: View {
     let kind: PeriodKind
     let anchor: Date
     @Binding var selectedItem: Expense?
-    @Binding var error: (any Error)?
 
     var body: some View {
         let period = Period(kind: kind, containing: anchor)
         let recent = Array(expenseService.expenses.filter { period.contains($0.date) }.sorted().suffix(6).reversed())
 
         Section {
-            if recent.isEmpty {
-                Text("No expenses in this period")
-                    .foregroundStyle(.secondary)
-            }
             ForEach(recent) { expense in
-                ExpenseListRow(expense: expense, selectedItem: $selectedItem, error: $error)
+                ExpenseListRow(expense: expense, selectedItem: $selectedItem)
             }
         } header: {
-            ListSectionHeaderView(sectionTitle: "Transactions",
+            ListSectionHeaderView(sectionTitle: "Recent expenses",
                                   actionTitle: "View all",
-                                  value: Route.transactionList)
+                                  value: Route.expenseList(kind: kind, anchor: anchor))
             .textCase(nil)
         }
     }
@@ -349,20 +326,41 @@ private struct RecentExpensesSection: View {
 // MARK: - Previews
 
 #Preview("Mock data") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
 }
 
 #Preview("No budget") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
         .environment(\.budgetService, MockBudgetService(initialBudget: nil, delay: 0))
 }
 
 #Preview("Empty") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
         .environment(\.expenseService, MockExpensesService(initialExpenses: [], delay: 0))
 }
 
+#Preview("Load failed") {
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
+        .environment(\.loadStatus, .error(CancellationError()))
+}
+
+#Preview("Week") {
+    @Previewable @State var kind = PeriodKind.week
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
+}
+
 #Preview("Failing service") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
         .environment(\.expenseService, MockExpensesService(delay: 0, shouldFail: true))
 }

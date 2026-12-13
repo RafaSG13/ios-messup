@@ -109,6 +109,40 @@ struct AssistantActionsTests {
         #expect(harness.recorder.events[0].title == "Created expense")
     }
 
+    @Test func cardsShowReadableTextAndUndoRevertsTheChange() async throws {
+        let original = expense(id: "AAAA1111-0000")
+        let harness = Harness(expenses: [original])
+
+        _ = await harness.actions.changeExpense(expenseArgs(.update, ref: "aaaa1111", amount: 9))
+        let update = try #require(harness.recorder.events.last)
+        #expect(update.amount == 9)
+        #expect(update.subject == "Coffee")
+        #expect(!update.detail.contains("2026-11-25"))
+        try await update.undo?()
+        #expect(harness.expenses.expenses.first?.amount == 3.5)
+
+        _ = await harness.actions.changeExpense(expenseArgs(.create, name: "Tea", amount: 2))
+        let create = try #require(harness.recorder.events.last)
+        try await create.undo?()
+        #expect(harness.expenses.expenses.map(\.name) == ["Coffee"])
+    }
+
+    @Test func debtCardsNameTheKindInWordsAndDeletionsHaveNoUndo() async throws {
+        let person = Person(id: "p1", name: "Ana")
+        let entry = DebtEntry(id: "BBBB2222-0000", personID: "p1", kind: .receivedPayment, amount: 20, date: Harness.now,
+                              note: "")
+        let harness = Harness(people: [person], entries: [entry])
+
+        _ = await harness.actions.changeDebt(debtArgs(.delete, ref: "bbbb2222"))
+
+        let request = try #require(harness.recorder.requests.first)
+        #expect(request.details.allSatisfy { !$0.contains("receivedPayment") && !$0.contains("2026-11-25") })
+        let event = try #require(harness.recorder.events.last)
+        #expect(event.isDeletion)
+        #expect(event.undo == nil)
+        #expect(event.subject == "Ana")
+    }
+
     @Test func createWithoutAnAmountWritesNothing() async {
         let harness = Harness()
 

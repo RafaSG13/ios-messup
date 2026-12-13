@@ -116,7 +116,7 @@ enum Category: String, CaseIterable, Hashable, Codable, Sendable {
         case .entertainment: return .purple
         case .travel: return Color.designSystem.deepBlue
         case .food: return Color.designSystem.tangerine
-        case .transportation: return .gray
+        case .transportation: return .indigo
         case .health: return .red
         case .home: return .brown
         case .technology: return .indigo
@@ -124,7 +124,7 @@ enum Category: String, CaseIterable, Hashable, Codable, Sendable {
         case .education: return Color.designSystem.sunYellow
         case .family: return Color.designSystem.bubblegum
         case .finance: return .blue
-        case .taxes: return .gray
+        case .taxes: return .brown
         case .charity: return Color.designSystem.bubblegum
         case .miscellaneous: return .secondary
         }

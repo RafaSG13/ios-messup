@@ -18,6 +18,7 @@ struct PeriodPicker: View {
     @Binding var anchor: Date
     var now: Date = .now
     var calendar: Calendar = .current
+    @ScaledMetric private var hitSize: CGFloat = 44
 
     private var period: Period {
         Period(kind: kind, containing: anchor, calendar: calendar)
@@ -42,37 +43,38 @@ struct PeriodPicker: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(minWidth: hitSize, minHeight: hitSize)
                 .contentShape(.rect)
                 Spacer()
-                Text(label)
+                if isCurrent {
+                    Text(label)
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    Button(label) {
+                        anchor = now
+                    }
                     .font(.headline)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: hitSize)
+                    .contentShape(.rect)
+                    .accessibilityHint("Go to the current period")
                     .accessibilityAddTraits(.isHeader)
+                }
                 Spacer()
                 Button("Next period", systemImage: "chevron.right") {
                     anchor = period.next().start
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(minWidth: hitSize, minHeight: hitSize)
                 .contentShape(.rect)
                 .disabled(isCurrent)
             }
         }
     }
 
-    private var label: String {
-        switch kind {
-        case .month:
-            return period.start.formatted(.dateTime.month(.wide).year())
-        case .year:
-            return period.start.formatted(.dateTime.year())
-        case .week:
-            let lastDay = calendar.date(byAdding: .day, value: -1, to: period.end) ?? period.end
-            let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
-            return "\(period.start.formatted(style)) – \(lastDay.formatted(style))"
-        }
-    }
+    private var label: String { period.label }
 }
 
 // MARK: - Preview

@@ -27,6 +27,10 @@ final class MockNotificationService: NotificationServiceProtocol {
         isAuthorized
     }
 
+    func permission() async -> NotificationPermission {
+        isAuthorized ? .granted : .denied
+    }
+
     func postBudgetAlert(_ level: BudgetAlertLevel, spent: Double, limit: Double, currencyCode: String) async {
         postedAlerts.append(PostedAlert(level: level, spent: spent, limit: limit))
     }

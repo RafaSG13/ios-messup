@@ -10,53 +10,63 @@ import MUDesignSystem
 
 // MARK: - ExpensesSummaryCard
 
-/// Spent in the period, the change versus the previous one, the projection while it is in progress and, for months,
-/// the budget row (or a "Set a budget" button). Tapping the budget row presents the budget form.
+/// Spent in the period, the change versus the previous one at the same point, the spend bars (they open the
+/// calendar) and the budget row. Tapping the budget row presents the budget form.
 struct ExpensesSummaryCard: View {
     @Environment(\.currencyCode) private var currencyCode
+    @ScaledMetric private var barsHeight: CGFloat = 72
 
     let summary: PeriodSummary
-    /// Only months have a budget; other periods never show the budget row.
-    let showsBudget: Bool
-    let budgetProgress: BudgetProgress?
+    /// Months and weeks show the budget row; years show a note that budgets are monthly.
+    let budget: BudgetDisplay
     @Binding var isPresentingBudget: Bool
+
+    /// What the budget part of the card shows.
+    enum BudgetDisplay {
+        /// The monthly budget against the month's spending (`title` names the month for weeks).
+        case monthly(BudgetProgress?, title: Text)
+        /// Periods longer than a month: a caption instead of a row.
+        case notApplicable
+    }
 
     var body: some View {
         MUCard("Spent") {
             VStack(alignment: .leading, spacing: MUSpacer.size03) {
                 MUHeroAmount(summary.spent.formattedMoney(code: currencyCode), value: summary.spent)
 
-                if summary.changeVersusPrevious != nil || summary.projectedSpent != nil {
-                    VStack(alignment: .leading, spacing: MUSpacer.size01) {
-                        if let change = summary.changeVersusPrevious {
-                            HStack(alignment: .firstTextBaseline, spacing: MUSpacer.size02) {
-                                Image(systemName: change < 0 ? "arrow.down.right" : "arrow.up.right")
-                                summary.period.kind.changeText(change)
-                            }
-                            .font(.subheadline)
-                            .foregroundStyle(change < 0
-                                             ? AnyShapeStyle(.secondary)
-                                             : AnyShapeStyle(Color.designSystem.warning))
-                            .accessibilityElement(children: .combine)
-                        }
-                        if let projected = summary.projectedSpent {
-                            Text("On pace for \(projected.formattedMoney(code: currencyCode))")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
+                if let change = summary.changeVersusPrevious {
+                    HStack(alignment: .firstTextBaseline, spacing: MUSpacer.size02) {
+                        Image(systemName: change < 0 ? "arrow.down.right" : "arrow.up.right")
+                            .accessibilityHidden(true)
+                        summary.period.kind.changeText(change)
                     }
+                    .font(.subheadline)
+                    .foregroundStyle(change < 0
+                                     ? AnyShapeStyle(.secondary)
+                                     : AnyShapeStyle(Color.designSystem.warning))
+                    .accessibilityElement(children: .combine)
                 }
                 if summary.spent > 0 {
-                    SpendBarsChart(bars: summary.spendBars, currentBar: summary.currentBar)
-                        .frame(minHeight: 56, idealHeight: 72, maxHeight: .infinity)
-                } else if showsBudget {
-                    Spacer(minLength: 0)
+                    NavigationLink(value: Route.expenseCalendar(anchor: summary.period.start)) {
+                        SpendBarsChart(bars: summary.spendBars,
+                                       currentBar: summary.currentBar,
+                                       barName: summary.period.barName(for:),
+                                       currencyCode: currencyCode)
+                            .frame(height: barsHeight)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Opens the calendar")
                 }
-                if showsBudget {
-                    BudgetRowView(progress: budgetProgress, isPresentingBudget: $isPresentingBudget)
+                switch budget {
+                case .monthly(let progress, let title):
+                    BudgetRowView(progress: progress, title: title, isPresentingBudget: $isPresentingBudget)
+                case .notApplicable:
+                    Text("Budgets are monthly. Switch to Month to see yours.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 }
@@ -66,6 +76,7 @@ struct ExpensesSummaryCard: View {
 private struct BudgetRowView: View {
     @Environment(\.currencyCode) private var currencyCode
     let progress: BudgetProgress?
+    let title: Text
     @Binding var isPresentingBudget: Bool
 
     var body: some View {
@@ -77,7 +88,7 @@ private struct BudgetRowView: View {
             } label: {
                 VStack(alignment: .leading, spacing: MUSpacer.size03) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Budget")
+                        title
                             .font(.subheadline.bold())
                         Spacer(minLength: MUSpacer.size03)
                         Group {
@@ -109,16 +120,49 @@ private struct BudgetRowView: View {
 // MARK: - PeriodKind
 
 extension PeriodKind {
-    /// "12% less than last month" for `-0.12`, "12% more than last month" for `0.12`.
+    /// "12% less than this time last month" for `-0.12`: the comparison stops at the same point of the previous
+    /// period, so it never reads as a comparison with a whole month.
     func changeText(_ change: Double) -> Text {
         let percent = abs(change).formatted(.percent.precision(.fractionLength(0)))
         switch (self, change < 0) {
-        case (.week, true): return Text("\(percent) less than last week")
-        case (.week, false): return Text("\(percent) more than last week")
-        case (.month, true): return Text("\(percent) less than last month")
-        case (.month, false): return Text("\(percent) more than last month")
-        case (.year, true): return Text("\(percent) less than last year")
-        case (.year, false): return Text("\(percent) more than last year")
+        case (.week, true): return Text("\(percent) less than this time last week")
+        case (.week, false): return Text("\(percent) more than this time last week")
+        case (.month, true): return Text("\(percent) less than this time last month")
+        case (.month, false): return Text("\(percent) more than this time last month")
+        case (.year, true): return Text("\(percent) less than this time last year")
+        case (.year, false): return Text("\(percent) more than this time last year")
+        }
+    }
+
+    var currentName: Text {
+        switch self {
+        case .week: Text("This week")
+        case .month: Text("This month")
+        case .year: Text("This year")
+        }
+    }
+
+    var previousName: Text {
+        switch self {
+        case .week: Text("Last week")
+        case .month: Text("Last month")
+        case .year: Text("Last year")
+        }
+    }
+}
+
+// MARK: - Period
+
+extension Period {
+    /// Spoken name of a `SpendBar.index`: the date for weeks and months, the month for years.
+    func barName(for index: Int) -> String {
+        switch kind {
+        case .year:
+            let date = calendar.date(byAdding: .month, value: index - 1, to: start) ?? start
+            return date.formatted(.dateTime.month(.wide))
+        case .week, .month:
+            let date = calendar.date(byAdding: .day, value: index - 1, to: calendar.startOfDay(for: start)) ?? start
+            return date.formatted(.dateTime.day().month(.abbreviated))
         }
     }
 }
@@ -135,17 +179,17 @@ private extension ExpensesSummaryCard {
 }
 
 #Preview("Budget warning") {
-    ExpensesSummaryCard(summary: ExpensesSummaryCard.previewSummary,
-                        showsBudget: true,
-                        budgetProgress: BudgetProgress(spent: 1700, limit: 2000),
-                        isPresentingBudget: .constant(false))
-        .padding()
+    NavigationStack {
+        ExpensesSummaryCard(summary: ExpensesSummaryCard.previewSummary,
+                            budget: .monthly(BudgetProgress(spent: 1700, limit: 2000), title: Text("Budget")),
+                            isPresentingBudget: .constant(false))
+            .padding()
+    }
 }
 
 #Preview("No budget") {
     ExpensesSummaryCard(summary: ExpensesSummaryCard.previewSummary,
-                        showsBudget: true,
-                        budgetProgress: nil,
+                        budget: .monthly(nil, title: Text("Budget")),
                         isPresentingBudget: .constant(false))
         .padding()
 }
@@ -153,8 +197,7 @@ private extension ExpensesSummaryCard {
 #Preview("Over, accessibility size") {
     ScrollView {
         ExpensesSummaryCard(summary: ExpensesSummaryCard.previewSummary,
-                            showsBudget: true,
-                            budgetProgress: BudgetProgress(spent: 2300, limit: 2000),
+                            budget: .monthly(BudgetProgress(spent: 2300, limit: 2000), title: Text("Budget")),
                             isPresentingBudget: .constant(false))
             .padding()
     }

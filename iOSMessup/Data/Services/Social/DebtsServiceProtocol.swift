@@ -14,6 +14,8 @@ protocol DebtsServiceProtocol: AnyObject {
     var people: [Person] { get }
     /// Sorted by date, oldest first.
     var entries: [DebtEntry] { get }
+    /// Everyone's balance and the totals: a pure derivation of `people` and `entries`, computed once per change.
+    var debtSummary: DebtSummary { get }
 
     func load() async throws
     func addPerson(_ person: Person) async throws
@@ -30,6 +32,37 @@ protocol DebtsServiceProtocol: AnyObject {
     func person(withContactIdentifier id: String) -> Person?
     /// Positive: the person owes the user. Negative: the user owes the person.
     func balance(of person: Person) -> Double
+}
+
+extension DebtsServiceProtocol {
+    /// Adds the entry, or updates it when an entry with the same `id` exists (the forms keep the `id` when editing).
+    func saveEntry(_ entry: DebtEntry) async throws {
+        if entries.contains(where: { $0.id == entry.id }) {
+            try await updateEntry(with: entry)
+        } else {
+            try await addEntry(entry)
+        }
+    }
+
+    /// Deletes a person and registers the undo, which restores the person and their entries.
+    func deletePerson(_ person: Person, undoManager: UndoManager?) async throws {
+        let removed = entries(for: person)
+        try await deletePerson(person)
+        undoManager?.registerDeletion(named: "Delete Person") { [self] in
+            do {
+                try await addPerson(person)
+                for entry in removed { try await addEntry(entry) }
+            } catch {}
+        }
+    }
+
+    /// Deletes an entry and registers the undo, which restores it.
+    func deleteEntry(_ entry: DebtEntry, undoManager: UndoManager?) async throws {
+        try await deleteEntry(entry)
+        undoManager?.registerDeletion(named: "Delete Entry") { [self] in
+            try? await addEntry(entry)
+        }
+    }
 }
 
 // MARK: - DebtsError

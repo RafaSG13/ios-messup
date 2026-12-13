@@ -84,6 +84,24 @@ struct Period: Equatable, Hashable {
     }
 }
 
+// MARK: - Label
+
+extension Period {
+    /// "November 2026", "2026" or "9 Nov – 15 Nov", as the period picker shows it.
+    var label: String {
+        switch kind {
+        case .month:
+            return start.formatted(.dateTime.month(.wide).year())
+        case .year:
+            return start.formatted(.dateTime.year())
+        case .week:
+            let lastDay = calendar.date(byAdding: .day, value: -1, to: end) ?? end
+            let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+            return "\(start.formatted(style)) – \(lastDay.formatted(style))"
+        }
+    }
+}
+
 // MARK: - DayBoundaries
 
 /// The first instant of each day of a `Period` plus the instant after its last day (`dayCount + 1` entries).

@@ -20,9 +20,9 @@ enum AppCurrency {
     }
 
     /// ISO 4217 codes offered in Settings, sorted by their localized name.
-    static var supportedCodes: [String] {
+    static let supportedCodes: [String] = {
         Locale.commonISOCurrencyCodes.sorted { localizedName(for: $0) < localizedName(for: $1) }
-    }
+    }()
 
     static func localizedName(for code: String) -> String {
         Locale.current.localizedString(forCurrencyCode: code) ?? code

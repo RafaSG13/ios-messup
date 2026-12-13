@@ -18,18 +18,15 @@ private enum SettingsRoute: Hashable {
 
 struct SettingsView: View {
     @State private var isShowingBudget = false
-    @State private var error: (any Error)?
 
     var body: some View {
         NavigationStack {
             List {
                 SettingsHeaderSection()
                 PreferencesSection(isShowingBudget: $isShowingBudget)
-                NotificationsSection(error: $error)
+                NotificationsSection(isShowingBudget: $isShowingBudget)
                 IntelligenceStatusSection()
-                Section("Data") {
-                    ExportDataRow()
-                }
+                DataSection()
                 AboutSection()
                 #if DEBUG
                 DebugSection()
@@ -42,7 +39,6 @@ struct SettingsView: View {
                 case .currency: CurrencyPickerView()
                 }
             }
-            .errorAlert($error)
             .sheet(isPresented: $isShowingBudget) { BudgetFormView() }
         }
     }
@@ -51,16 +47,26 @@ struct SettingsView: View {
 // MARK: - SettingsHeaderSection
 
 private struct SettingsHeaderSection: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .title2) private var logoSize: CGFloat = 72
+
     var body: some View {
         Section {
             VStack(spacing: MUSpacer.size02) {
-                Image("logoPNG")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 88, height: 88)
-                    .accessibilityHidden(true)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image("logoPNG")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: logoSize, height: logoSize)
+                        .accessibilityHidden(true)
+                }
                 Text(verbatim: "Messup")
                     .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text("Your money, on this device only.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .clearListRow()
@@ -71,29 +77,52 @@ private struct SettingsHeaderSection: View {
 // MARK: - PreferencesSection
 
 private struct PreferencesSection: View {
-    @Environment(\.budgetService) private var budgetService
-    @AppStorage(AppCurrency.storageKey) private var currencyCode = AppCurrency.defaultCode
     @Binding var isShowingBudget: Bool
+    @AppStorage(AppCurrency.storageKey) private var currencyCode = AppCurrency.defaultCode
 
     var body: some View {
         Section("Preferences") {
             NavigationLink(value: SettingsRoute.currency) {
                 LabeledContent("Currency", value: "\(AppCurrency.localizedName(for: currencyCode)) (\(currencyCode))")
             }
-            Button {
-                isShowingBudget = true
-            } label: {
-                LabeledContent("Budget") {
+            BudgetRow(currencyCode: currencyCode, isShowingBudget: $isShowingBudget)
+        }
+    }
+}
+
+// MARK: - BudgetRow
+
+private struct BudgetRow: View {
+    @Environment(\.budgetService) private var budgetService
+    let currencyCode: String
+    @Binding var isShowingBudget: Bool
+
+    var body: some View {
+        Button {
+            isShowingBudget = true
+        } label: {
+            LabeledContent {
+                HStack(spacing: MUSpacer.size01) {
                     if let budget = budgetService.budget {
                         Text(budget.monthlyLimit.formattedMoney(code: currencyCode))
+                            .font(MUTypography.bodyAmount)
+                            .foregroundStyle(.secondary)
                     } else {
-                        Text("Not set")
+                        Text("Set up")
+                            .foregroundStyle(.tint)
                     }
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
-                .contentShape(.rect)
+            } label: {
+                Text("Monthly budget")
+                    .foregroundStyle(.primary)
             }
-            .foregroundStyle(.primary)
+            .contentShape(.rect)
         }
+        .accessibilityHint("Opens the budget editor")
     }
 }
 
@@ -101,18 +130,37 @@ private struct PreferencesSection: View {
 
 private struct NotificationsSection: View {
     @Environment(\.notificationService) private var notificationService
+    @Environment(\.budgetService) private var budgetService
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(NotificationPreferences.budgetAlertsKey) private var budgetAlertsEnabled = false
     @AppStorage(NotificationPreferences.weeklySummaryKey) private var weeklySummaryEnabled = false
-    @Binding var error: (any Error)?
+    @State private var isSystemDenied = false
+    @State private var isShowingDenied = false
+    @Binding var isShowingBudget: Bool
 
     var body: some View {
+        let hasBudget = budgetService.budget != nil
+
         Section {
             Toggle("Budget alerts", isOn: $budgetAlertsEnabled)
-            Toggle("Weekly summary", isOn: $weeklySummaryEnabled)
+                .disabled(!hasBudget || (isSystemDenied && !budgetAlertsEnabled))
+            Toggle("Weekly reminder", isOn: $weeklySummaryEnabled)
+                .disabled(isSystemDenied && !weeklySummaryEnabled)
+            if isSystemDenied {
+                NotificationsOffRow()
+            }
+            if !hasBudget {
+                Button("Set budget") { isShowingBudget = true }
+            }
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Budget alerts tell you when you reach 80 % of your monthly budget and when you go over it. The weekly summary arrives on Sundays.")
+            NotificationsFooter(hasBudget: hasBudget)
+        }
+        .task { await refreshPermission() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refreshPermission() } }
         }
         .onChange(of: budgetAlertsEnabled) { _, isOn in
             guard isOn else { return }
@@ -127,13 +175,54 @@ private struct NotificationsSection: View {
                 await notificationService.setWeeklySummary(enabled: isOn)
             }
         }
+        .alert("Notifications are off", isPresented: $isShowingDenied) {
+            Button("Open Settings") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("Turn on notifications for Messup in the iOS Settings app to use this.")
+        }
     }
 
-    /// Asks for permission in context (when a switch is turned on); explains how to fix it when it was denied.
+    /// Asks for permission in context (when a switch is turned on); offers the iOS Settings shortcut when denied.
     private func authorize() async -> Bool {
         let granted = await notificationService.requestAuthorization()
-        if !granted { error = NotificationError.denied }
+        if !granted { isShowingDenied = true }
+        await refreshPermission()
         return granted
+    }
+
+    private func refreshPermission() async {
+        isSystemDenied = await notificationService.permission() == .denied
+    }
+}
+
+// MARK: - NotificationsOffRow
+
+private struct NotificationsOffRow: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MUSpacer.size01) {
+            Text("Notifications are off for Messup in iOS Settings.")
+                .foregroundStyle(.secondary)
+            Button("Open Settings") {
+                openURL(URL(string: UIApplication.openNotificationSettingsURLString)!)
+            }
+        }
+    }
+}
+
+// MARK: - NotificationsFooter
+
+private struct NotificationsFooter: View {
+    let hasBudget: Bool
+
+    var body: some View {
+        if hasBudget {
+            Text("Budget alerts tell you when you reach \(0.8.formatted(.percent)) of your monthly budget and when you go over it. The weekly reminder arrives every Sunday at 6 PM.")
+        } else {
+            Text("Set a monthly budget to get budget alerts. The weekly reminder arrives every Sunday at 6 PM.")
+        }
     }
 }
 
@@ -143,14 +232,40 @@ private struct IntelligenceStatusSection: View {
     @Environment(\.intelligenceService) private var intelligenceService
 
     var body: some View {
+        let availability = intelligenceService.availability
+
         Section {
-            LabeledContent("Status") {
-                Text(intelligenceService.availability.statusText)
+            LabeledContent("On-device model") {
+                HStack(spacing: MUSpacer.size01) {
+                    if availability == .modelNotReady { ProgressView() }
+                    Text(availability.shortStatusText)
+                }
             }
         } header: {
             Text("Apple Intelligence")
         } footer: {
-            Text("Messup uses the on-device model to fill in expenses from text or receipts, suggest categories, summarize your spending, answer questions and make changes you ask for in the Assistant tab. Your data stays on your device.")
+            if let recovery = availability.recoveryText {
+                Text(recovery)
+            } else {
+                Text("Runs on this device. Your data never leaves it.")
+            }
+        }
+    }
+}
+
+// MARK: - DataSection
+
+private struct DataSection: View {
+    var body: some View {
+        Section {
+            ExportDataRow()
+            if MUEnvironmentConfigurator.current == .local {
+                DeleteAllDataRow()
+            }
+        } header: {
+            Text("Data")
+        } footer: {
+            Text("Your data is stored only on this iPhone. Export a CSV to keep a copy elsewhere.")
         }
     }
 }
@@ -162,6 +277,7 @@ private struct ExportDataRow: View {
     @Environment(\.expenseService) private var expenseService
     @Environment(\.incomeService) private var incomeService
     @Environment(\.debtsService) private var debtsService
+    @AppStorage(AppCurrency.storageKey) private var currencyCode = AppCurrency.defaultCode
 
     var body: some View {
         let hasData = !expenseService.expenses.isEmpty
@@ -169,35 +285,40 @@ private struct ExportDataRow: View {
             || !debtsService.entries.isEmpty
 
         if hasData {
-            ShareLink(item: ExportFile(expenses: expenseService.expenses,
-                                       incomes: incomeService.incomes,
-                                       debts: debtsService.entries,
-                                       people: debtsService.people),
-                      preview: SharePreview(ExportFile.fileName)) {
+            let file = ExportFile(expenses: expenseService.expenses,
+                                  incomes: incomeService.incomes,
+                                  debts: debtsService.entries,
+                                  people: debtsService.people,
+                                  currencyCode: currencyCode,
+                                  fileName: CSVExporter.fileName())
+            ShareLink(item: file, preview: SharePreview(file.fileName)) {
                 Label("Export data", systemImage: "square.and.arrow.up")
             }
         } else {
-            Label("Export data", systemImage: "square.and.arrow.up")
-                .foregroundStyle(.secondary)
+            Button {} label: {
+                Label("Export data", systemImage: "square.and.arrow.up")
+            }
+            .disabled(true)
+            .accessibilityHint("Add an expense, income or debt first")
         }
     }
 }
 
 // MARK: - ExportFile
 
-/// A snapshot of the data that becomes `messup-export.csv` only when it is shared.
+/// A snapshot of the data that becomes a dated CSV only when it is shared.
 private struct ExportFile: Transferable {
-    static let fileName = "messup-export.csv"
-
     let expenses: [Expense]
     let incomes: [Income]
     let debts: [DebtEntry]
     let people: [Person]
+    let currencyCode: String
+    let fileName: String
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .commaSeparatedText) { file in
             let csv = await file.csv()
-            let url = FileManager.default.temporaryDirectory.appending(path: fileName)
+            let url = FileManager.default.temporaryDirectory.appending(path: file.fileName)
             try csv.write(to: url, atomically: true, encoding: .utf8)
             return SentTransferredFile(url)
         }
@@ -205,7 +326,44 @@ private struct ExportFile: Transferable {
 
     @MainActor
     private func csv() -> String {
-        CSVExporter.csv(expenses: expenses, incomes: incomes, debts: debts, people: people)
+        CSVExporter.csv(expenses: expenses, incomes: incomes, debts: debts, people: people, currencyCode: currencyCode)
+    }
+}
+
+// MARK: - DeleteAllDataRow
+
+private struct DeleteAllDataRow: View {
+    @Environment(\.expenseService) private var expenseService
+    @Environment(\.incomeService) private var incomeService
+    @Environment(\.budgetService) private var budgetService
+    @Environment(\.debtsService) private var debtsService
+    @State private var isConfirming = false
+    @State private var error: (any Error)?
+
+    var body: some View {
+        Button("Delete all data", role: .destructive) {
+            isConfirming = true
+        }
+        .confirmationDialog("Delete all data?", isPresented: $isConfirming, titleVisibility: .visible) {
+            Button("Delete all data", role: .destructive) { deleteAll() }
+        } message: {
+            Text("This removes every expense, income, budget and person from this device. This cannot be undone.")
+        }
+        .errorAlert("Couldn't delete data", error: $error)
+    }
+
+    private func deleteAll() {
+        Task {
+            do {
+                try DataReset.deleteAllData(in: .shared)
+                try await expenseService.loadExpenses()
+                try await incomeService.load()
+                try await budgetService.load()
+                try await debtsService.load()
+            } catch {
+                self.error = error
+            }
+        }
     }
 }
 
@@ -213,8 +371,12 @@ private struct ExportFile: Transferable {
 
 private struct AboutSection: View {
     var body: some View {
-        Section("About") {
+        Section {
             LabeledContent("Version", value: version)
+        } header: {
+            Text("About")
+        } footer: {
+            Text("Messup keeps all data and AI processing on this device. No account, no servers.")
         }
     }
 
@@ -229,8 +391,12 @@ private struct AboutSection: View {
 // MARK: - CurrencyPickerView
 
 struct CurrencyPickerView: View {
+    @Environment(\.expenseService) private var expenseService
+    @Environment(\.incomeService) private var incomeService
+    @Environment(\.debtsService) private var debtsService
     @AppStorage(AppCurrency.storageKey) private var currencyCode = AppCurrency.defaultCode
     @State private var searchText = ""
+    @State private var pendingCode: String?
 
     private var codes: [String] {
         let all = AppCurrency.supportedCodes
@@ -241,17 +407,31 @@ struct CurrencyPickerView: View {
         }
     }
 
+    /// The selected currency and the region's, pinned above the full list.
+    private var suggestedCodes: [String] {
+        var suggested = [currencyCode]
+        if let region = Locale.current.currency?.identifier, region != currencyCode,
+           AppCurrency.supportedCodes.contains(region) {
+            suggested.append(region)
+        }
+        return suggested
+    }
+
     var body: some View {
         let codes = self.codes
 
         List {
-            ForEach(codes, id: \.self) { code in
-                Button {
-                    currencyCode = code
-                } label: {
-                    CurrencyOptionLabel(code: code, isSelected: code == currencyCode)
+            if searchText.isEmpty {
+                Section("Suggested") {
+                    CurrencyRows(codes: suggestedCodes, selected: currencyCode, onPick: pick)
                 }
-                .foregroundStyle(.primary)
+            }
+            Section {
+                CurrencyRows(codes: codes, selected: currencyCode, onPick: pick)
+            } header: {
+                if searchText.isEmpty { Text("All currencies") }
+            } footer: {
+                Text("Existing amounts keep their numbers; only the symbol changes. Messup does not convert currencies.")
             }
         }
         .listStyle(.insetGrouped)
@@ -261,6 +441,46 @@ struct CurrencyPickerView: View {
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle("Currency")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(pendingCode.map { "Change currency to \(AppCurrency.localizedName(for: $0))?" } ?? "",
+                            isPresented: Binding(get: { pendingCode != nil }, set: { if !$0 { pendingCode = nil } }),
+                            titleVisibility: .visible,
+                            presenting: pendingCode) { code in
+            Button("Change", role: .destructive) { currencyCode = code }
+        } message: { _ in
+            Text("Existing amounts keep their numbers; only the symbol changes. Messup does not convert currencies.")
+        }
+    }
+
+    private func pick(_ code: String) {
+        guard code != currencyCode else { return }
+        let hasData = !expenseService.expenses.isEmpty
+            || !incomeService.incomes.isEmpty
+            || !debtsService.entries.isEmpty
+        if hasData {
+            pendingCode = code
+        } else {
+            currencyCode = code
+        }
+    }
+}
+
+// MARK: - CurrencyRows
+
+private struct CurrencyRows: View {
+    let codes: [String]
+    let selected: String
+    let onPick: (String) -> Void
+
+    var body: some View {
+        ForEach(codes, id: \.self) { code in
+            Button {
+                onPick(code)
+            } label: {
+                CurrencyOptionLabel(code: code, isSelected: code == selected)
+            }
+            .foregroundStyle(.primary)
+            .accessibilityAddTraits(code == selected ? .isSelected : [])
+        }
     }
 }
 
@@ -280,7 +500,7 @@ private struct CurrencyOptionLabel: View {
             if isSelected {
                 Image(systemName: "checkmark")
                     .foregroundStyle(.tint)
-                    .accessibilityLabel("Selected")
+                    .accessibilityHidden(true)
             }
         }
         .contentShape(.rect)

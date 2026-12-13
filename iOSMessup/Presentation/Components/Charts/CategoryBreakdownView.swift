@@ -33,8 +33,6 @@ struct CategoryBreakdownView: View {
                                      amount: item.amount,
                                      share: total > 0 ? item.amount / total : 0,
                                      barFraction: largest > 0 ? item.amount / largest : 0,
-                                     barTint: progress.map { $0.state == .ok ? item.category.color : $0.state.tint }
-                                         ?? item.category.color,
                                      limitProgress: progress)
             }
             if split.other > 0 {
@@ -44,7 +42,6 @@ struct CategoryBreakdownView: View {
                                      amount: split.other,
                                      share: total > 0 ? split.other / total : 0,
                                      barFraction: largest > 0 ? split.other / largest : 0,
-                                     barTint: .gray,
                                      limitProgress: nil)
             }
         }
@@ -63,7 +60,6 @@ private struct CategoryBreakdownRow: View {
     let amount: Double
     let share: Double
     let barFraction: Double
-    let barTint: Color
     let limitProgress: BudgetProgress?
 
     var body: some View {
@@ -72,16 +68,49 @@ private struct CategoryBreakdownRow: View {
 
             VStack(alignment: .leading, spacing: MUSpacer.size02) {
                 CategoryHeadline(title: title, amount: amount, share: share)
-                ProgressBar(progress: barFraction, tint: barTint)
-                    .accessibilityHidden(true)
                 if let limitProgress {
-                    Text("\(limitProgress.spent.formattedMoney(code: currencyCode)) of \(limitProgress.limit.formattedMoney(code: currencyCode))")
-                        .font(.caption)
-                        .foregroundStyle(limitProgress.state == .ok ? Color.secondary : limitProgress.state.tint)
+                    // With a limit the bar answers "how much of the limit is used", not "share of the biggest".
+                    ProgressBar(progress: limitProgress.fraction, tint: limitProgress.state.tint)
+                        .accessibilityHidden(true)
+                    CategoryLimitCaption(progress: limitProgress)
+                } else {
+                    ProgressBar(progress: barFraction, tint: color)
+                        .accessibilityHidden(true)
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - CategoryLimitCaption
+
+/// "$435 of $500 · $65 left". Warning and over add a symbol and words, so the state is not carried by color alone.
+private struct CategoryLimitCaption: View {
+    @Environment(\.currencyCode) private var currencyCode
+    let progress: BudgetProgress
+
+    var body: some View {
+        let spent = progress.spent.formattedMoney(code: currencyCode)
+        let limit = progress.limit.formattedMoney(code: currencyCode)
+        let left = abs(progress.remaining).formattedMoney(code: currencyCode)
+        let used = (progress.limit > 0 ? progress.spent / progress.limit : 0)
+            .formatted(.percent.precision(.fractionLength(0)))
+
+        Group {
+            switch progress.state {
+            case .ok:
+                Text("\(spent) of \(limit) · \(left) left")
+                    .foregroundStyle(.secondary)
+            case .warning:
+                Label("\(spent) of \(limit) · \(used) used, \(left) left", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(progress.state.tint)
+            case .over:
+                Label("\(spent) of \(limit) · over by \(left)", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(progress.state.tint)
+            }
+        }
+        .font(.caption)
     }
 }
 

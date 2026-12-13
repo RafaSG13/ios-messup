@@ -47,7 +47,7 @@ struct DebugSeederTests {
         let store = LocalStore(storage: .inMemory)
         try DebugSeeder.replaceWithSampleData(in: store)
 
-        try DebugSeeder.deleteAllData(in: store)
+        try DataReset.deleteAllData(in: store)
 
         let expenses = ExpensesService(store: store)
         let income = IncomeService(store: store)

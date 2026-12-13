@@ -16,14 +16,53 @@ enum IntelligenceAvailability: Equatable {
 }
 
 extension IntelligenceAvailability {
-    /// What the user sees for this state (Settings status row and the assistant tab).
-    var statusText: LocalizedStringKey {
+    /// Short value for the Settings row ("On-device model").
+    var shortStatusText: LocalizedStringKey {
         switch self {
-        case .available: "On"
-        case .appleIntelligenceNotEnabled: "Off. Turn it on in Settings ▸ Apple Intelligence & Siri"
-        case .deviceNotEligible: "Not supported on this device"
+        case .available: "Available"
+        case .appleIntelligenceNotEnabled: "Off"
+        case .deviceNotEligible: "Not supported"
         case .modelNotReady: "Getting ready…"
         case .unsupportedLanguage: "Language not supported"
+        }
+    }
+
+    /// What to do next; `nil` when available or when nothing can be done. Shown in the Settings section footer.
+    var recoveryText: LocalizedStringKey? {
+        switch self {
+        case .available, .modelNotReady: nil
+        case .appleIntelligenceNotEnabled: "Turn it on in Settings ▸ Apple Intelligence & Siri."
+        case .deviceNotEligible: "This device does not support Apple Intelligence."
+        case .unsupportedLanguage: "Apple Intelligence does not support the current language."
+        }
+    }
+
+    /// Full sentence for the assistant tab when the model can't be used.
+    var explanation: LocalizedStringKey {
+        switch self {
+        case .available: "Apple Intelligence is on."
+        case .appleIntelligenceNotEnabled: "Turn on Apple Intelligence in the Settings app, under Apple Intelligence & Siri."
+        case .deviceNotEligible: "This device doesn't support Apple Intelligence."
+        case .modelNotReady: "Apple Intelligence is downloading. This screen updates when it's ready."
+        case .unsupportedLanguage: "Apple Intelligence doesn't support your language yet."
+        }
+    }
+
+    var unavailableTitle: LocalizedStringKey {
+        switch self {
+        case .available, .deviceNotEligible: "Assistant unavailable"
+        case .appleIntelligenceNotEnabled: "Apple Intelligence is off"
+        case .modelNotReady: "Getting ready"
+        case .unsupportedLanguage: "Language not supported"
+        }
+    }
+
+    var unavailableSystemImage: String {
+        switch self {
+        case .available, .deviceNotEligible: "sparkles"
+        case .appleIntelligenceNotEnabled: "switch.2"
+        case .modelNotReady: "arrow.down.circle"
+        case .unsupportedLanguage: "globe"
         }
     }
 }

@@ -8,7 +8,10 @@
 import SwiftUI
 
 enum Route: Hashable {
-    case transactionList
+    /// Every expense of the period `kind` containing `anchor`.
+    case expenseList(kind: PeriodKind, anchor: Date)
+    /// The calendar heat map of the month containing `anchor`.
+    case expenseCalendar(anchor: Date)
 }
 
 // MARK: - RouteDestinationView
@@ -18,7 +21,8 @@ struct RouteDestinationView: View {
 
     var body: some View {
         switch route {
-        case .transactionList: AllExpensesView()
+        case .expenseList(let kind, let anchor): AllExpensesView(period: Period(kind: kind, containing: anchor))
+        case .expenseCalendar(let anchor): ExpensesCalendarView(anchor: anchor)
         }
     }
 }
@@ -27,6 +31,6 @@ struct RouteDestinationView: View {
 
 #Preview {
     NavigationStack {
-        RouteDestinationView(route: .transactionList)
+        RouteDestinationView(route: .expenseList(kind: .month, anchor: .now))
     }
 }

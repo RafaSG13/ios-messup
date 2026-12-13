@@ -14,17 +14,18 @@ enum NotificationPreferences {
     static let weeklySummaryKey = "notifications_weekly_summary"
 }
 
-enum NotificationError: LocalizedError {
+/// What iOS currently allows, as far as Settings needs to know.
+enum NotificationPermission {
+    case notDetermined
     case denied
-
-    var errorDescription: String? {
-        String(localized: "Notifications are turned off for Messup. Enable them in the iOS Settings app.")
-    }
+    case granted
 }
 
 protocol NotificationServiceProtocol: AnyObject {
     /// Asks for permission (the system prompt appears only the first time). `true` when notifications can be shown.
     func requestAuthorization() async -> Bool
+    /// Current system permission, without prompting. It changes when the user edits it in iOS Settings.
+    func permission() async -> NotificationPermission
     /// Delivers a budget alert immediately.
     func postBudgetAlert(_ level: BudgetAlertLevel, spent: Double, limit: Double, currencyCode: String) async
     /// Schedules (or cancels) the repeating weekly summary reminder.

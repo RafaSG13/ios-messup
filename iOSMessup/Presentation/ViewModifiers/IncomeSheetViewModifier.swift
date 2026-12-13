@@ -10,20 +10,27 @@ import SwiftUI
 // MARK: - AddIncomeSheetModifier
 
 struct AddIncomeSheetModifier: ViewModifier {
+    @Environment(\.incomeService) private var incomeService
     @Binding var isPresented: Bool
+    let defaultDate: Date
     var onSubmit: (Income) async throws -> Void
 
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $isPresented) {
-                IncomeFormView(mode: .add, onSubmit: onSubmit)
+                // Read when the sheet opens, so the list does not observe the incomes for this.
+                let lastSource = incomeService.lastIncomes(limit: 1).first?.source ?? .salary
+                IncomeFormView(mode: .add(defaultDate: defaultDate, defaultSource: lastSource), onSubmit: onSubmit)
             }
     }
 }
 
 extension View {
-    func addIncomeSheet(isPresented: Binding<Bool>, onSubmit: @escaping (Income) async throws -> Void) -> some View {
-        modifier(AddIncomeSheetModifier(isPresented: isPresented, onSubmit: onSubmit))
+    /// `defaultDate` pre-fills the date (the period being viewed); the source defaults to the latest income's.
+    func addIncomeSheet(isPresented: Binding<Bool>,
+                        defaultDate: Date = .now,
+                        onSubmit: @escaping (Income) async throws -> Void) -> some View {
+        modifier(AddIncomeSheetModifier(isPresented: isPresented, defaultDate: defaultDate, onSubmit: onSubmit))
     }
 }
 

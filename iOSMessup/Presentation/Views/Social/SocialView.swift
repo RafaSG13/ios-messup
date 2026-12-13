@@ -22,19 +22,24 @@ struct SocialView: View {
     @Environment(\.contactsService) private var contactsService
     @State private var path: [SocialRoute] = []
     @State private var isAddingPerson = false
+    @State private var formMode: DebtEntryFormView.Mode?
     @State private var personToDelete: Person?
+    @State private var searchText = ""
     @State private var error: (any Error)?
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                DebtSummarySection(isAddingPerson: $isAddingPerson)
-                PeopleSection(personToDelete: $personToDelete)
+                DebtSummarySection(formMode: $formMode)
+                PeopleSection(searchText: searchText, formMode: $formMode, personToDelete: $personToDelete)
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(MUSpacer.size04)
-            .navigationTitle("Social")
+            .readableListWidth()
+            .navigationTitle("People")
             .navigationBarTitleDisplayMode(.large)
+            .searchable(text: $searchText, placement: .toolbar, prompt: "Search people")
+            .searchToolbarBehavior(.minimize)
             .navigationDestination(for: SocialRoute.self) { route in
                 switch route {
                 case .person(let id): PersonDetailView(personID: id)
@@ -42,14 +47,20 @@ struct SocialView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Add person", systemImage: "plus") {
+                    Button("Add person", systemImage: "person.badge.plus") {
                         isAddingPerson = true
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add entry", systemImage: "plus") {
+                        formMode = .addForAnyone
                     }
                     .buttonStyle(.glassProminent)
                 }
             }
-            .errorAlert($error)
+            .errorAlert("Couldn't delete person", error: $error)
             .deletePersonDialog(person: $personToDelete, error: $error)
+            .debtEntrySheet(mode: $formMode) { try await debtsService.saveEntry($0) }
             .sheet(isPresented: $isAddingPerson) {
                 AddPersonView(contactsAuthorization: contactsService.authorization, onSelect: choose)
             }
@@ -76,40 +87,89 @@ private extension SocialView {
 
 private struct DebtSummarySection: View {
     @Environment(\.debtsService) private var debtsService
-    @Environment(\.currencyCode) private var currencyCode
-    @Binding var isAddingPerson: Bool
+    @Environment(\.loadStatus) private var loadStatus
+    @Environment(\.retryLoad) private var retryLoad
+    @Binding var formMode: DebtEntryFormView.Mode?
 
     var body: some View {
-        let summary = DebtSummary(people: debtsService.people, entries: debtsService.entries)
+        let summary = debtsService.debtSummary
         Section {
-            if debtsService.people.isEmpty {
-                MUEmptyState("No debts",
+            if case .error = loadStatus, debtsService.people.isEmpty {
+                ContentUnavailableView {
+                    Label("Couldn't load people", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("Your data could not be read. Try again.")
+                } actions: {
+                    Button("Try Again", action: retryLoad)
+                }
+                .clearListRow()
+            } else if debtsService.people.isEmpty {
+                MUEmptyState("No people yet",
                              systemImage: "person.2",
-                             description: "Add a person to track money you lend or borrow.",
-                             actionTitle: "Add person") {
-                    isAddingPerson = true
+                             description: "Add someone to track money you lend or borrow.",
+                             actionTitle: "Add entry") {
+                    formMode = .addForAnyone
                 }
                 .clearListRow()
             } else {
-                MUCard {
-                    VStack(alignment: .leading, spacing: MUSpacer.size01) {
-                        MUHeroAmount(abs(summary.net).formattedMoney(code: currencyCode), value: abs(summary.net))
-                        Text(netCaption(summary.net))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    MUAdaptiveStack {
-                        MUStatTile("They owe you", value: summary.owedToMe.formattedMoney(code: currencyCode))
-                        MUStatTile("You owe", value: summary.iOwe.formattedMoney(code: currencyCode))
-                    }
-                }
-                .clearListRow(insets: EdgeInsets())
+                DebtSummaryCard(owedToMe: summary.owedToMe, iOwe: summary.iOwe, net: summary.net)
+                    .clearListRow(insets: EdgeInsets())
+            }
+        } footer: {
+            if !debtsService.people.isEmpty {
+                Text("Money you lend lowers your period balance; repayments raise it.")
             }
         }
     }
+}
 
-    private func netCaption(_ net: Double) -> LocalizedStringKey {
-        if abs(net) < DebtSummary.settledTolerance { "all settled" } else if net > 0 { "net owed to you" } else { "net you owe" }
+// MARK: - DebtSummaryCard
+
+/// The two totals you can act on lead; the net is a secondary line, and a fully settled book is one line.
+private struct DebtSummaryCard: View {
+    @Environment(\.currencyCode) private var currencyCode
+    let owedToMe: Double
+    let iOwe: Double
+    let net: Double
+
+    var body: some View {
+        MUCard {
+            if owedToMe == 0 && iOwe == 0 {
+                Label("All settled up", systemImage: "checkmark.circle")
+                    .font(.headline)
+                    .foregroundStyle(.tint)
+            } else {
+                MUAdaptiveStack {
+                    Total(caption: "They owe you", amount: owedToMe)
+                    Total(caption: "You owe", amount: iOwe)
+                }
+                if owedToMe > 0 && iOwe > 0 {
+                    let amount = abs(net).formattedMoney(code: currencyCode)
+                    Text(net >= 0 ? "Net owed to you \(amount)" : "Net you owe \(amount)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Total
+
+private struct Total: View {
+    @Environment(\.currencyCode) private var currencyCode
+    let caption: LocalizedStringKey
+    let amount: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MUSpacer.size01) {
+            MUHeroAmount(amount.formattedMoney(code: currencyCode), value: amount)
+            Text(caption)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -117,30 +177,93 @@ private struct DebtSummarySection: View {
 
 private struct PeopleSection: View {
     @Environment(\.debtsService) private var debtsService
+    let searchText: String
+    @Binding var formMode: DebtEntryFormView.Mode?
     @Binding var personToDelete: Person?
 
     var body: some View {
-        let balances = DebtSummary(people: debtsService.people, entries: debtsService.entries).balances
-        if !balances.isEmpty {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let all = debtsService.debtSummary.balances
+        let balances = query.isEmpty ? all : all.filter { $0.person.name.localizedStandardContains(query) }
+        // Pending balances and people with no entries yet; settled people (with history) go below.
+        let pending = balances.filter { $0.state != .settled || $0.lastActivity == nil }
+        let settled = balances.filter { $0.state == .settled && $0.lastActivity != nil }
+        if balances.isEmpty && !all.isEmpty {
             Section {
-                ForEach(balances) { item in
-                    NavigationLink(value: SocialRoute.person(item.person.id)) {
-                        PersonCellView(item: item)
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        // Not `role: .destructive`: the row is not removed until the user confirms, and UIKit expects a
-                        // destructive swipe action to remove its row at once.
-                        Button("Delete") { personToDelete = item.person }
-                            .tint(Color.designSystem.critical)
-                    }
-                }
-            } header: {
-                Text("People")
-                    .font(.title3.bold())
-                    .foregroundStyle(Color.primary)
-                    .textCase(nil)
+                ContentUnavailableView.search(text: query)
+                    .clearListRow()
             }
         }
+        if !pending.isEmpty {
+            Section {
+                PersonRows(items: pending, formMode: $formMode, personToDelete: $personToDelete)
+            } header: {
+                SectionTitle("Balances")
+            }
+        }
+        if !settled.isEmpty {
+            Section {
+                PersonRows(items: settled, formMode: $formMode, personToDelete: $personToDelete)
+            } header: {
+                SectionTitle("Settled")
+            }
+        }
+    }
+}
+
+// MARK: - SectionTitle
+
+private struct SectionTitle: View {
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(.title3.bold())
+            .foregroundStyle(Color.primary)
+            .textCase(nil)
+    }
+}
+
+// MARK: - PersonRows
+
+private struct PersonRows: View {
+    let items: [PersonBalance]
+    @Binding var formMode: DebtEntryFormView.Mode?
+    @Binding var personToDelete: Person?
+
+    var body: some View {
+        ForEach(items) { item in
+            NavigationLink(value: SocialRoute.person(item.person.id)) {
+                PersonCellView(item: item)
+            }
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                if item.state != .settled {
+                    Button("Settle up") { settleUp(item) }
+                        .tint(.accentColor)
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                // Not `role: .destructive`: the row is not removed until the user confirms, and UIKit expects a
+                // destructive swipe action to remove its row at once.
+                Button("Delete") { personToDelete = item.person }
+                    .tint(Color.designSystem.critical)
+            }
+            .contextMenu {
+                Button("Add entry", systemImage: "plus") { formMode = .add(personID: item.person.id) }
+                if item.state != .settled {
+                    Button("Settle up", systemImage: "checkmark.circle") { settleUp(item) }
+                }
+                Button("Delete person", systemImage: "trash", role: .destructive) { personToDelete = item.person }
+            }
+        }
+    }
+
+    private func settleUp(_ item: PersonBalance) {
+        formMode = .settleUp(personID: item.person.id, balance: item.balance)
     }
 }
 
