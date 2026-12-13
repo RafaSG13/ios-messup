@@ -57,10 +57,15 @@ final class AssistantActions {
                                       paymentMethod: arguments.paymentMethod.map(PaymentMethod.init) ?? .other,
                                       category: arguments.category.map(Category.init) ?? .miscellaneous)
                 try await expenses.addExpense(expense)
-                return announce("Created expense", expense.id, describe(expense))
+                return announce("Created expense", expense.id, describe(expense),
+                                subject: expense.name,
+                                detail: display(expense),
+                                amount: expense.amount,
+                                undo: { [expenses] in try await expenses.delete(expense) })
 
             case .update:
                 var expense = try findExpense(arguments.ref)
+                let original = expense
                 var changed = false
                 if let name = arguments.name?.trimmed, !name.isEmpty { expense.name = name; changed = true }
                 if let amount = arguments.amount {
@@ -73,16 +78,21 @@ final class AssistantActions {
                 if let category = arguments.category { expense.category = Category(category); changed = true }
                 guard changed else { return Self.nothingToChange }
                 try await expenses.updateExpense(with: expense)
-                return announce("Updated expense", expense.id, describe(expense))
+                return announce("Updated expense", expense.id, describe(expense),
+                                subject: expense.name,
+                                detail: display(expense),
+                                amount: expense.amount,
+                                undo: { [expenses] in try await expenses.updateExpense(with: original) })
 
             case .delete:
                 let expense = try findExpense(arguments.ref)
-                let summary = "\(expense.name) · \(money(expense.amount)) · \(isoDay(expense.date))"
+                let summary = "\(expense.name) · \(money(expense.amount)) · \(day(expense.date))"
                 guard await confirm(.init(title: String(localized: "Delete expense?"),
                                           details: [summary],
                                           confirmLabel: String(localized: "Delete"))) else { return Self.cancelled }
                 try await expenses.delete(expense)
-                return announce("Deleted expense", nil, describe(expense))
+                return announce("Deleted expense", nil, describe(expense),
+                                subject: expense.name, detail: display(expense), amount: expense.amount)
             }
         } catch {
             return Self.text(for: error)
@@ -103,10 +113,15 @@ final class AssistantActions {
                                     date: resolvedDate(arguments.date, arguments.daysAgo) ?? now(),
                                     source: arguments.source.map(IncomeSource.init) ?? .other)
                 try await incomes.createIncome(income)
-                return announce("Created income", income.id, describe(income))
+                return announce("Created income", income.id, describe(income),
+                                subject: income.concept,
+                                detail: display(income),
+                                amount: income.amount,
+                                undo: { [incomes] in try await incomes.deleteIncome(income) })
 
             case .update:
                 var income = try findIncome(arguments.ref)
+                let original = income
                 var changed = false
                 if let concept = arguments.concept?.trimmed, !concept.isEmpty { income.concept = concept; changed = true }
                 if let amount = arguments.amount {
@@ -118,16 +133,21 @@ final class AssistantActions {
                 if let source = arguments.source { income.source = IncomeSource(source); changed = true }
                 guard changed else { return Self.nothingToChange }
                 try await incomes.updateIncome(with: income)
-                return announce("Updated income", income.id, describe(income))
+                return announce("Updated income", income.id, describe(income),
+                                subject: income.concept,
+                                detail: display(income),
+                                amount: income.amount,
+                                undo: { [incomes] in try await incomes.updateIncome(with: original) })
 
             case .delete:
                 let income = try findIncome(arguments.ref)
-                let summary = "\(income.concept) · \(money(income.amount)) · \(isoDay(income.date))"
+                let summary = "\(income.concept) · \(money(income.amount)) · \(day(income.date))"
                 guard await confirm(.init(title: String(localized: "Delete income?"),
                                           details: [summary],
                                           confirmLabel: String(localized: "Delete"))) else { return Self.cancelled }
                 try await incomes.deleteIncome(income)
-                return announce("Deleted income", nil, describe(income))
+                return announce("Deleted income", nil, describe(income),
+                                subject: income.concept, detail: display(income), amount: income.amount)
             }
         } catch {
             return Self.text(for: error)
@@ -149,6 +169,7 @@ final class AssistantActions {
                 }
                 if let (_, limit) = categoryChange, limit < 0 { return Self.invalidAmount }
 
+                let previous = budget.budget
                 var updated: Budget
                 if let existing = budget.budget {
                     updated = existing
@@ -165,7 +186,16 @@ final class AssistantActions {
                 let detail = "\(money(updated.monthlyLimit)) / month · \(updated.categoryLimits.count) category limits"
                 record(.init(systemImage: "gauge.with.dots.needle.67percent",
                              title: String(localized: "Updated budget"),
-                             detail: detail))
+                             detail: String(localized: "\(updated.categoryLimits.count) category limits"),
+                             subject: String(localized: "Monthly budget"),
+                             amount: updated.monthlyLimit,
+                             undo: { [budget] in
+                                 if let previous {
+                                     try await budget.saveBudget(previous)
+                                 } else {
+                                     try await budget.deleteBudget()
+                                 }
+                             }))
                 return "Budget saved: \(detail)."
 
             case .clear:
@@ -178,7 +208,10 @@ final class AssistantActions {
                 try await budget.deleteBudget()
                 record(.init(systemImage: "trash",
                              title: String(localized: "Deleted budget"),
-                             detail: money(current.monthlyLimit)))
+                             detail: String(localized: "\(current.categoryLimits.count) category limits"),
+                             subject: String(localized: "Monthly budget"),
+                             amount: current.monthlyLimit,
+                             isDeletion: true))
                 return "Deleted the budget."
             }
         } catch {
@@ -199,18 +232,24 @@ final class AssistantActions {
                 }
                 let person = Person(name: name)
                 try await debts.addPerson(person)
-                record(.init(systemImage: "person.badge.plus", title: String(localized: "Added person"), detail: name))
+                record(.init(systemImage: "person.badge.plus",
+                             title: String(localized: "Added person"),
+                             detail: "",
+                             subject: name,
+                             undo: { [debts] in try await debts.deletePerson(person) }))
                 return "Added person \(name)."
 
             case .rename:
                 guard let newName = arguments.newName?.trimmed, !newName.isEmpty else { return Self.missing("newName") }
                 var person = try findPerson(named: name)
+                let original = person
                 let oldName = person.name
                 person.name = newName
                 try await debts.updatePerson(with: person)
                 record(.init(systemImage: "pencil",
                              title: String(localized: "Renamed person"),
-                             detail: "\(oldName) → \(newName)"))
+                             detail: "\(oldName) → \(newName)",
+                             undo: { [debts] in try await debts.updatePerson(with: original) }))
                 return "Renamed \(oldName) to \(newName)."
 
             case .delete:
@@ -230,7 +269,11 @@ final class AssistantActions {
                                           details: details,
                                           confirmLabel: String(localized: "Delete"))) else { return Self.cancelled }
                 try await debts.deletePerson(person)
-                record(.init(systemImage: "trash", title: String(localized: "Deleted person"), detail: person.name))
+                record(.init(systemImage: "trash",
+                             title: String(localized: "Deleted person"),
+                             detail: "",
+                             subject: person.name,
+                             isDeletion: true))
                 return "Deleted \(person.name) and \(count) entries."
             }
         } catch {
@@ -257,7 +300,11 @@ final class AssistantActions {
                 } else {
                     person = Person(name: name)
                     try await debts.addPerson(person)
-                    record(.init(systemImage: "person.badge.plus", title: String(localized: "Added person"), detail: name))
+                    record(.init(systemImage: "person.badge.plus",
+                                 title: String(localized: "Added person"),
+                                 detail: "",
+                                 subject: name,
+                                 undo: { [debts] in try await debts.deletePerson(person) }))
                 }
                 let entry = DebtEntry(personID: person.id,
                                       kind: DebtEntryKind(kind),
@@ -265,10 +312,15 @@ final class AssistantActions {
                                       date: resolvedDate(arguments.date, arguments.daysAgo) ?? now(),
                                       note: arguments.note.trimmed)
                 try await debts.addEntry(entry)
-                return announce("Created debt", entry.id, describe(entry, person: person))
+                return announce("Created debt", entry.id, describe(entry, person: person),
+                                subject: person.name,
+                                detail: display(entry),
+                                amount: entry.amount,
+                                undo: { [debts] in try await debts.deleteEntry(entry) })
 
             case .update:
                 var entry = try findEntry(arguments.ref)
+                let original = entry
                 var changed = false
                 if let kind = arguments.kind { entry.kind = DebtEntryKind(kind); changed = true }
                 if let amount = arguments.amount {
@@ -280,18 +332,25 @@ final class AssistantActions {
                 if let note = arguments.note { entry.note = note.trimmed; changed = true }
                 guard changed else { return Self.nothingToChange }
                 try await debts.updateEntry(with: entry)
-                return announce("Updated debt", entry.id, describe(entry, person: owner(of: entry)))
+                return announce("Updated debt", entry.id, describe(entry, person: owner(of: entry)),
+                                subject: owner(of: entry)?.name ?? Self.kindText(entry.kind),
+                                detail: display(entry),
+                                amount: entry.amount,
+                                undo: { [debts] in try await debts.updateEntry(with: original) })
 
             case .delete:
                 let entry = try findEntry(arguments.ref)
                 let person = owner(of: entry)
-                let details = [person?.name ?? "", "\(Self.kindText(entry.kind)) · \(money(entry.amount)) · \(isoDay(entry.date))"]
+                let details = [person?.name ?? "", "\(Self.kindText(entry.kind)) · \(money(entry.amount)) · \(day(entry.date))"]
                     .filter { !$0.isEmpty }
                 guard await confirm(.init(title: String(localized: "Delete entry?"),
                                           details: details,
                                           confirmLabel: String(localized: "Delete"))) else { return Self.cancelled }
                 try await debts.deleteEntry(entry)
-                return announce("Deleted debt", nil, describe(entry, person: person))
+                return announce("Deleted debt", nil, describe(entry, person: person),
+                                subject: person?.name ?? Self.kindText(entry.kind),
+                                detail: display(entry),
+                                amount: entry.amount)
             }
         } catch {
             return Self.text(for: error)
@@ -385,6 +444,30 @@ private extension AssistantActions {
         amount.formattedMoney(code: currencyCode())
     }
 
+    /// Medium date for the user to read (the model gets `isoDay`).
+    func day(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    /// Localized title of a stored raw value (category, payment method, income source).
+    static func title(ofRaw raw: String) -> String {
+        String(localized: String.LocalizationValue(raw))
+    }
+
+    func display(_ expense: Expense) -> String {
+        [day(expense.date), Self.title(ofRaw: expense.category.rawValue), Self.title(ofRaw: expense.paymentMethod.rawValue)]
+            .joined(separator: " · ")
+    }
+
+    func display(_ income: Income) -> String {
+        [day(income.date), Self.title(ofRaw: income.source.rawValue)].joined(separator: " · ")
+    }
+
+    /// "Kind · date" (the person is the card's subject; unknown people are simply left out).
+    func display(_ entry: DebtEntry) -> String {
+        [Self.kindText(entry.kind), day(entry.date)].joined(separator: " · ")
+    }
+
     func isoDay(_ date: Date) -> String {
         date.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
     }
@@ -406,11 +489,21 @@ private extension AssistantActions {
     }
 
     /// Records the activity card and builds the reply: `"<title> #<ref>: <summary>."` (no ref after a deletion).
-    /// The model always reads the English title; the card shows it localized.
-    func announce(_ title: LocalizedStringResource, _ id: String?, _ summary: String) -> String {
+    /// The model always reads the English title and `summary`; the card shows the localized title and `detail`.
+    func announce(_ title: LocalizedStringResource,
+                  _ id: String?,
+                  _ summary: String,
+                  subject: String,
+                  detail: String,
+                  amount: Double?,
+                  undo: ActionCenterUndo? = nil) -> String {
         record(.init(systemImage: Self.systemImage(for: title.key),
                      title: String(localized: title),
-                     detail: summary))
+                     detail: detail,
+                     subject: subject,
+                     amount: amount,
+                     isDeletion: title.key.hasPrefix("Deleted"),
+                     undo: undo))
         let reference = id.map { " #\(IntelligencePrompts.ref(for: $0))" } ?? ""
         return "\(title.key)\(reference): \(summary)."
     }
@@ -421,6 +514,8 @@ private extension AssistantActions {
         return "trash.circle"
     }
 }
+
+private typealias ActionCenterUndo = AssistantActionCenter.ActionEvent.Undo
 
 private extension Optional where Wrapped == String {
     var trimmed: String { self?.trimmed ?? "" }
