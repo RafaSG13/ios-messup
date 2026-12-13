@@ -21,13 +21,18 @@ private enum ExpensesMode {
 /// so presenting a sheet does not recompute the summary.
 struct ExpensesView: View {
     @Environment(\.expenseService) private var expenseService
-    @State private var kind = PeriodKind.month
-    @State private var anchor = Date.now
+    @Binding private var kind: PeriodKind
+    @Binding private var anchor: Date
     @State private var shouldPresentAddExpense = false
     @State private var isPresentingBudget = false
     @State private var selectedItem: Expense?
     @State private var error: (any Error)?
     @State private var mode = ExpensesMode.overview
+
+    init(kind: Binding<PeriodKind>, anchor: Binding<Date>) {
+        _kind = kind
+        _anchor = anchor
+    }
 
     var body: some View {
         NavigationStack {
@@ -349,20 +354,28 @@ private struct RecentExpensesSection: View {
 // MARK: - Previews
 
 #Preview("Mock data") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
 }
 
 #Preview("No budget") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
         .environment(\.budgetService, MockBudgetService(initialBudget: nil, delay: 0))
 }
 
 #Preview("Empty") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
         .environment(\.expenseService, MockExpensesService(initialExpenses: [], delay: 0))
 }
 
 #Preview("Failing service") {
-    ExpensesView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    ExpensesView(kind: $kind, anchor: $anchor)
         .environment(\.expenseService, MockExpensesService(delay: 0, shouldFail: true))
 }

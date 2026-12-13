@@ -15,8 +15,14 @@ public struct MUMetricLabel: View {
     private let title: LocalizedStringKey
     private let systemImage: String
     private let value: String
+    private let accessibilityValue: Text?
 
-    public init(_ title: LocalizedStringKey, systemImage: String, value: String) {
+    /// `accessibilityValue` is the full, unabbreviated amount for VoiceOver when `value` is compact ("+2,5K €").
+    public init(_ title: LocalizedStringKey,
+                systemImage: String,
+                value: String,
+                accessibilityValue: Text? = nil) {
+        self.accessibilityValue = accessibilityValue
         self.title = title
         self.systemImage = systemImage
         self.value = value
@@ -26,6 +32,7 @@ public struct MUMetricLabel: View {
         VStack(alignment: .leading, spacing: MUSpacer.size01) {
             HStack(spacing: MUSpacer.size02) {
                 Image(systemName: systemImage)
+                    .accessibilityHidden(true)
                 Text(title)
             }
             .font(.caption)
@@ -37,6 +44,8 @@ public struct MUMetricLabel: View {
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(accessibilityValue ?? Text(value))
     }
 }
 

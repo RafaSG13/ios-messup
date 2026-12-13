@@ -14,12 +14,17 @@ import MUDesignSystem
 /// search field does not rebuild the balance summary.
 struct IncomeView: View {
     @Environment(\.incomeService) private var incomeService
-    @State private var kind = PeriodKind.month
-    @State private var anchor = Date.now
+    @Binding private var kind: PeriodKind
+    @Binding private var anchor: Date
     @State private var selectedIncome: Income?
     @State private var isAddingIncome = false
     @State private var searchText = ""
     @State private var error: (any Error)?
+
+    init(kind: Binding<PeriodKind>, anchor: Binding<Date>) {
+        _kind = kind
+        _anchor = anchor
+    }
 
     var body: some View {
         NavigationStack {
@@ -185,15 +190,21 @@ private struct IncomeListRow: View {
 // MARK: - Preview
 
 #Preview("Mock data") {
-    IncomeView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    IncomeView(kind: $kind, anchor: $anchor)
 }
 
 #Preview("Empty") {
-    IncomeView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    IncomeView(kind: $kind, anchor: $anchor)
         .environment(\.incomeService, MockIncomeService(initialIncomes: [], delay: 0))
 }
 
 #Preview("Failing service") {
-    IncomeView()
+    @Previewable @State var kind = PeriodKind.month
+    @Previewable @State var anchor = Date.now
+    IncomeView(kind: $kind, anchor: $anchor)
         .environment(\.incomeService, MockIncomeService(delay: 0, shouldFail: true))
 }

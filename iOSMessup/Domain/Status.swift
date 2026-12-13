@@ -23,3 +23,12 @@ enum Status: Equatable {
         }
     }
 }
+
+import SwiftUI
+
+extension EnvironmentValues {
+    /// Outcome of the initial data load run by `iOSMessupApp`. Screens show a "Couldn't load / Try again" state on `.error`.
+    @Entry var loadStatus: Status = .idle
+    /// Re-runs the initial data load (wired by `iOSMessupApp`); a no-op in previews.
+    @Entry var retryLoad: () -> Void = {}
+}

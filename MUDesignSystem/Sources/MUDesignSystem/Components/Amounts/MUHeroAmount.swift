@@ -28,6 +28,7 @@ public struct MUHeroAmount: View {
             .contentTransition(.numericText(value: value))
             .animation(.snappy, value: value)
             .minimumScaleFactor(0.6)
+            .lineLimit(1)
     }
 }
 

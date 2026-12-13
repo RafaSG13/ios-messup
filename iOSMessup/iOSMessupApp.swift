@@ -12,6 +12,7 @@ import UserNotifications
 struct iOSMessupApp: App {
     @State private var status: Status = .idle
     @State private var isLoaded = false
+    @State private var isLoadErrorDismissed = false
     @State private var isShowingSplash = true
     @AppStorage(AppCurrency.storageKey) private var currencyCode = AppCurrency.defaultCode
     @State private var expenseService: ExpensesServiceProtocol = AppServices.shared.expenseService
@@ -47,7 +48,9 @@ struct iOSMessupApp: App {
                     try? await Task.sleep(for: .milliseconds(350))
                     isLoaded = true
                 }
-                .errorAlert(loadError)
+                .errorAlert("Couldn't load your data", error: loadError, retry: retryLoad)
+                .environment(\.loadStatus, status)
+                .environment(\.retryLoad, retryLoad)
                 .environment(\.expenseService, expenseService)
                 .environment(\.incomeService, incomeService)
                 .environment(\.debtsService, debtsService)
@@ -63,12 +66,17 @@ struct iOSMessupApp: App {
 
 extension iOSMessupApp {
     private var loadError: Binding<(any Error)?> {
-        Binding(get: { if case .error(let error) = status { error } else { nil } },
-                set: { _ in status = .idle })
+        Binding(get: { if case .error(let error) = status, !isLoadErrorDismissed { error } else { nil } },
+                set: { _ in isLoadErrorDismissed = true })
+    }
+
+    private func retryLoad() {
+        Task { await loadInitialData() }
     }
 
     func loadInitialData() async {
         do {
+            isLoadErrorDismissed = false
             status = .loading
             try await expenseService.loadExpenses()
             try await incomeService.load()

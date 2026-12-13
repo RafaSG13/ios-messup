@@ -32,6 +32,8 @@ public struct ListSectionHeaderView<Value: Hashable>: View {
                 Text(actionTitle)
                     .font(.subheadline)
                     .foregroundStyle(.tint)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
             }
         }
     }
