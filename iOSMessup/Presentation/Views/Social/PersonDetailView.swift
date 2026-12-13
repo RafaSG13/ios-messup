@@ -31,6 +31,7 @@ struct PersonDetailView: View {
                 }
                 .listStyle(.insetGrouped)
                 .listSectionSpacing(MUSpacer.size04)
+                .readableListWidth()
                 .navigationTitle(person.name)
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
@@ -82,13 +83,8 @@ private extension PersonDetailView {
         }
     }
 
-    /// The form keeps the entry `id` when editing, so a matching id means update, anything else is a new entry.
     func submit(_ entry: DebtEntry) async throws {
-        if debtsService.entries.contains(where: { $0.id == entry.id }) {
-            try await debtsService.updateEntry(with: entry)
-        } else {
-            try await debtsService.addEntry(entry)
-        }
+        try await debtsService.saveEntry(entry)
     }
 }
 
@@ -128,7 +124,7 @@ private struct PersonBalanceCard: View {
         MUCard {
             VStack(alignment: .leading, spacing: MUSpacer.size01) {
                 MUHeroAmount(abs(balance).formattedMoney(code: currencyCode), value: abs(balance))
-                Text(isSettled ? "all settled" : (balance > 0 ? "owes you" : "you owe"))
+                Text(isSettled ? "All settled up" : (balance > 0 ? "Owes you" : "You owe"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -138,9 +134,7 @@ private struct PersonBalanceCard: View {
             }
             if !isSettled {
                 Button {
-                    formMode = .add(personID: personID,
-                                    kind: balance > 0 ? .receivedPayment : .madePayment,
-                                    amount: abs(balance))
+                    formMode = .settleUp(personID: personID, balance: balance)
                 } label: {
                     Text("Settle up").frame(maxWidth: .infinity)
                 }
@@ -188,6 +182,7 @@ private struct DebtHistorySection: View {
 
 private struct DebtEntryListRow: View {
     @Environment(\.debtsService) private var debtsService
+    @Environment(\.undoManager) private var undoManager
     let entry: DebtEntry
     @Binding var formMode: DebtEntryFormView.Mode?
     @Binding var error: (any Error)?
@@ -203,7 +198,7 @@ private struct DebtEntryListRow: View {
     private func delete() {
         Task {
             do {
-                try await debtsService.deleteEntry(entry)
+                try await debtsService.deleteEntry(entry, undoManager: undoManager)
             } catch {
                 self.error = error
             }

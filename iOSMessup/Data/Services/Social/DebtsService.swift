@@ -14,6 +14,7 @@ import SwiftUI
 final class DebtsService: DebtsServiceProtocol {
     private(set) var people: [Person] = []
     private(set) var entries: [DebtEntry] = []
+    private(set) var debtSummary = DebtSummary(people: [], entries: [])
 
     private let store: LocalStore
 
@@ -95,11 +96,13 @@ final class DebtsService: DebtsServiceProtocol {
 
     private func reloadPeople() throws {
         people = try store.context.fetch(FetchDescriptor<PersonRecord>()).map(\.domain).sorted()
+        debtSummary = DebtSummary(people: people, entries: entries)
     }
 
     private func reloadEntries() throws {
         let descriptor = FetchDescriptor<DebtEntryRecord>(sortBy: [SortDescriptor(\.date)])
         entries = try store.context.fetch(descriptor).map(\.domain)
+        debtSummary = DebtSummary(people: people, entries: entries)
     }
 
     // MARK: - Derived

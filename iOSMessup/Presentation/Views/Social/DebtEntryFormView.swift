@@ -10,10 +10,18 @@ import SwiftUI
 struct DebtEntryFormView: View {
     enum Mode: Identifiable {
         case add(personID: String, kind: DebtEntryKind = .lent, amount: Double = 0)
+        /// The person is chosen in the form (an existing one or a new name).
+        case addForAnyone
         case edit(DebtEntry)
+
+        /// Records the payment that settles `balance` with the person (positive: they owe the user).
+        static func settleUp(personID: String, balance: Double) -> Mode {
+            .add(personID: personID, kind: balance > 0 ? .receivedPayment : .madePayment, amount: abs(balance))
+        }
 
         var id: String {
             switch self {
+            case .addForAnyone: "add-anyone"
             case .add(let personID, _, _): "add-\(personID)"
             case .edit(let entry): "edit-\(entry.id)"
             }
@@ -22,10 +30,14 @@ struct DebtEntryFormView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.currencyCode) private var currencyCode
+    @Environment(\.debtsService) private var debtsService
     @State private var kind: DebtEntryKind
     @State private var amount: Double
     @State private var date: Date
     @State private var note: String
+    /// Only used by `.addForAnyone`: `nil` means "New person…" (typed in `newPersonName`).
+    @State private var chosenPersonID: String?
+    @State private var newPersonName = ""
     @State private var isSaving = false
     @State private var error: (any Error)?
 
@@ -41,6 +53,11 @@ struct DebtEntryFormView: View {
             _amount = State(initialValue: amount)
             _date = State(initialValue: Date())
             _note = State(initialValue: "")
+        case .addForAnyone:
+            _kind = State(initialValue: .lent)
+            _amount = State(initialValue: 0)
+            _date = State(initialValue: Date())
+            _note = State(initialValue: "")
         case .edit(let entry):
             _kind = State(initialValue: entry.kind)
             _amount = State(initialValue: entry.amount)
@@ -52,6 +69,20 @@ struct DebtEntryFormView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if case .addForAnyone = mode {
+                    Section("Person") {
+                        Picker("Person", selection: $chosenPersonID) {
+                            ForEach(debtsService.people) { person in
+                                Text(person.name).tag(Optional(person.id))
+                            }
+                            Text("New person…").tag(String?.none)
+                        }
+                        if chosenPersonID == nil {
+                            TextField("Name", text: $newPersonName)
+                                .textContentType(.name)
+                        }
+                    }
+                }
                 Section("Type") {
                     Picker("Type", selection: $kind) {
                         ForEach(DebtEntryKind.allCases) { kind in
@@ -75,11 +106,11 @@ struct DebtEntryFormView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                FormToolbar(isSaveDisabled: isSaving || amount <= 0,
+                FormToolbar(isSaveDisabled: isSaving || amount <= 0 || !hasPerson,
                             onCancel: { dismiss() },
                             onSave: save)
             }
-            .errorAlert($error)
+            .errorAlert("Couldn't save entry", error: $error)
         }
     }
 }
@@ -89,14 +120,21 @@ struct DebtEntryFormView: View {
 private extension DebtEntryFormView {
     var title: LocalizedStringKey {
         switch mode {
-        case .add: "Add entry"
+        case .add, .addForAnyone: "Add entry"
         case .edit: "Edit entry"
         }
     }
 
+    var hasPerson: Bool {
+        guard case .addForAnyone = mode else { return true }
+        return chosenPersonID != nil || !newPersonName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// Keeps the original `id` and `personID` when editing (the services ignore unknown ids).
-    var currentEntry: DebtEntry {
+    func currentEntry(personID: String) -> DebtEntry {
         switch mode {
+        case .addForAnyone:
+            DebtEntry(personID: personID, kind: kind, amount: amount, date: date, note: note)
         case .add(let personID, _, _):
             DebtEntry(personID: personID, kind: kind, amount: amount, date: date, note: note)
         case .edit(let original):
@@ -104,11 +142,24 @@ private extension DebtEntryFormView {
         }
     }
 
+    /// The person of the entry; creates the typed person first when "New person…" is chosen.
+    func personID() async throws -> String {
+        switch mode {
+        case .add(let personID, _, _): return personID
+        case .edit(let entry): return entry.personID
+        case .addForAnyone:
+            if let chosenPersonID { return chosenPersonID }
+            let person = Person(name: newPersonName)
+            try await debtsService.addPerson(person)
+            return person.id
+        }
+    }
+
     func save() {
         isSaving = true
-        let entry = currentEntry
         Task {
             do {
+                let entry = currentEntry(personID: try await personID())
                 try await onSubmit(entry)
                 dismiss()
             } catch {
@@ -123,6 +174,10 @@ private extension DebtEntryFormView {
 
 #Preview("Add") {
     DebtEntryFormView(mode: .add(personID: Person.mock.id)) { _ in }
+}
+
+#Preview("Choose person") {
+    DebtEntryFormView(mode: .addForAnyone) { _ in }
 }
 
 #Preview("Settle up") {

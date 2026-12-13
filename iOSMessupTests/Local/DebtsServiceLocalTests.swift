@@ -34,6 +34,21 @@ struct DebtsServiceLocalTests {
         #expect(other.person(withContactIdentifier: "contact-sam")?.id == sam.id)
     }
 
+    @Test func debtSummaryFollowsEveryChange() async throws {
+        let service = DebtsService(store: LocalStore(storage: .inMemory))
+        try await service.addPerson(alex)
+        let lent = entry(alex, .lent, 25)
+        try await service.addEntry(lent)
+        #expect(service.debtSummary.owedToMe == 25)
+
+        try await service.saveEntry(DebtEntry(id: lent.id, personID: alex.id, kind: .lent, amount: 40, date: lent.date))
+        #expect(service.entries.count == 1)
+        #expect(service.debtSummary.owedToMe == 40)
+
+        try await service.deletePerson(alex)
+        #expect(service.debtSummary == DebtSummary(people: [], entries: []))
+    }
+
     @Test func updatesPersistAndKeepTheId() async throws {
         let store = LocalStore(storage: .inMemory)
         let service = DebtsService(store: store)
