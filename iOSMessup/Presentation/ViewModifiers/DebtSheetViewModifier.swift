@@ -33,6 +33,7 @@ extension View {
 /// The one confirmation for deleting a person (list swipe and detail menu): it also deletes their history.
 struct DeletePersonDialogModifier: ViewModifier {
     @Environment(\.debtsService) private var debtsService
+    @Environment(\.undoManager) private var undoManager
     @Binding var person: Person?
     @Binding var error: (any Error)?
     var onDeleted: () -> Void
@@ -45,7 +46,12 @@ struct DeletePersonDialogModifier: ViewModifier {
                                 presenting: person) { person in
                 Button("Delete", role: .destructive) { delete(person) }
             } message: { person in
-                Text("Their \(debtsService.entries(for: person).count) debts and payments are deleted too.")
+                let count = debtsService.entries(for: person).count
+                if count == 0 {
+                    Text("They have no history.")
+                } else {
+                    Text("Their \(count) debts and payments are deleted too.")
+                }
             }
     }
 
@@ -57,7 +63,7 @@ struct DeletePersonDialogModifier: ViewModifier {
     private func delete(_ person: Person) {
         Task {
             do {
-                try await debtsService.deletePerson(person)
+                try await debtsService.deletePerson(person, undoManager: undoManager)
                 onDeleted()
             } catch {
                 self.error = error

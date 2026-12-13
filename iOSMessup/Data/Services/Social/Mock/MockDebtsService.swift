@@ -13,6 +13,8 @@ import SwiftUI
 final class MockDebtsService: DebtsServiceProtocol {
     private(set) var people: [Person]
     private(set) var entries: [DebtEntry]
+    /// Derived on read: the mock mutates its arrays in many places and holds few records.
+    var debtSummary: DebtSummary { DebtSummary(people: people, entries: entries) }
     var delay: TimeInterval
     var shouldFail: Bool
 
