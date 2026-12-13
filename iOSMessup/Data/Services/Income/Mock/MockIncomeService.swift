@@ -56,7 +56,10 @@ final class MockIncomeService: IncomeServiceProtocol {
     }
 
     func filteredIncomes(on searchTerm: String) -> [Income] {
-        guard !searchTerm.isEmpty, searchTerm.count > 3 else { return incomes }
-        return incomes.filter { $0.concept.localizedCaseInsensitiveContains(searchTerm) }
+        guard searchTerm.count >= 2 else { return incomes }
+        return incomes.filter {
+            $0.concept.localizedCaseInsensitiveContains(searchTerm)
+                || $0.source.rawValue.localizedCaseInsensitiveContains(searchTerm)
+        }
     }
 }

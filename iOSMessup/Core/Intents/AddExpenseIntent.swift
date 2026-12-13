@@ -81,6 +81,11 @@ struct MessupShortcuts: AppShortcutsProvider {
                               "Log spending in \(.applicationName)"],
                     shortTitle: "Add expense",
                     systemImageName: "plus.circle")
+        AppShortcut(intent: AddIncomeIntent(),
+                    phrases: ["Add income in \(.applicationName)",
+                              "Log income in \(.applicationName)"],
+                    shortTitle: "Add income",
+                    systemImageName: "arrow.down.circle")
     }
 }
 

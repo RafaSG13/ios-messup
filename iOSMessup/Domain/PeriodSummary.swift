@@ -42,6 +42,11 @@ struct PeriodSummary: Equatable {
     /// period is still in progress.
     let previousSpentToDate: Double
     let income: Double
+    /// What the previous period had received by the same day (`elapsedDays`), the fair comparison while the current
+    /// period is still in progress.
+    let previousIncomeToDate: Double
+    /// Income of the period per source, biggest first.
+    let incomeSourceTotals: [IncomeSourceTotal]
     /// Net cash from debts and repayments dated in the period: lending or paying back is negative, borrowing or being
     /// paid back is positive.
     let debtFlow: Double
@@ -70,7 +75,9 @@ struct PeriodSummary: Equatable {
         self.period = period
         self.spent = inPeriod.reduce(0) { $0 + $1.amount }
         self.previousSpent = inPrevious.reduce(0) { $0 + $1.amount }
-        self.income = incomes.filter { period.contains($0.date) }.reduce(0) { $0 + $1.amount }
+        let incomesInPeriod = incomes.filter { period.contains($0.date) }
+        self.income = incomesInPeriod.reduce(0) { $0 + $1.amount }
+        self.incomeSourceTotals = incomesInPeriod.totalsBySource()
         self.debtFlow = debts.filter { period.contains($0.date) }.reduce(0) { $0 + $1.cashFlow }
         self.categoryTotals = inPeriod.totalsByCategory()
         self.elapsedDays = period.elapsedDays(now: now)
@@ -86,11 +93,22 @@ struct PeriodSummary: Equatable {
         }
         let comparableDay = min(elapsedDays, previousPeriod.dayCount)
         self.previousSpentToDate = comparableDay > 0 ? previousCumulativeSpend[comparableDay - 1].amount : 0
+        self.previousIncomeToDate = incomes.reduce(0) { total, income in
+            guard let day = previousPeriod.dayIndex(of: income.date), day <= comparableDay else { return total }
+            return total + income.amount
+        }
     }
 
     /// What is left to spend: income − expenses + net debt cash flow.
     var balance: Double {
         income - spent + debtFlow
+    }
+
+    /// Relative change of the income versus the previous period at the same point in time; `nil` when the previous
+    /// period had none to compare.
+    var incomeChangeVersusPrevious: Double? {
+        guard previousIncomeToDate > 0 else { return nil }
+        return (income - previousIncomeToDate) / previousIncomeToDate
     }
 
     /// Spent per elapsed day; 0 before the period starts.

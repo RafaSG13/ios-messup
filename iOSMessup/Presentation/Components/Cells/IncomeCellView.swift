@@ -14,14 +14,18 @@ import MUDesignSystem
 struct IncomeCellView: View {
     @Environment(\.currencyCode) private var currencyCode
     let income: Income
+    /// Show the year in the date (needed when rows of several years can share a list).
+    var showsYear = true
 
     var body: some View {
         MUTransactionRow(systemImage: income.source.icon,
                          tint: income.source.color,
                          title: Text(income.concept),
-                         subtitle: Text(income.source.rawValue),
+                         subtitle: Text(income.source.title),
                          amount: Text(income.amount.formattedSignedMoney(code: currencyCode)),
-                         detail: Text(income.date, format: .dateTime.day().month(.abbreviated).year()))
+                         detail: showsYear
+                            ? Text(income.date, format: .dateTime.day().month(.abbreviated).year())
+                            : Text(income.date, format: .dateTime.day().month(.abbreviated)))
     }
 }
 

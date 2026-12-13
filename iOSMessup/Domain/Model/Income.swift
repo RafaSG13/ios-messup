@@ -62,6 +62,26 @@ enum IncomeSource: String, CaseIterable, Hashable, Equatable {
     case governmentBenefits = "Government Benefits"
     case other = "Other"
 
+    /// Localized name. `rawValue` is the persisted identifier and stays English.
+    var title: LocalizedStringResource {
+        switch self {
+        case .salary: "Salary"
+        case .freelance: "Freelance"
+        case .investments: "Investments"
+        case .rentalIncome: "Rental Income"
+        case .businessProfits: "Business Profits"
+        case .gifts: "Gifts"
+        case .inheritance: "Inheritance"
+        case .bonuses: "Bonuses"
+        case .taxRefund: "Tax Refund"
+        case .passiveIncome: "Passive Income"
+        case .sellingAssets: "Selling Assets"
+        case .sideHustle: "Side Hustle"
+        case .governmentBenefits: "Government Benefits"
+        case .other: "Other"
+        }
+    }
+
     var icon: String {
         switch self {
         case .salary: return "banknote"
@@ -73,8 +93,8 @@ enum IncomeSource: String, CaseIterable, Hashable, Equatable {
         case .inheritance: return "scroll"
         case .bonuses: return "sparkles"
         case .taxRefund: return "arrowshape.turn.up.left.circle"
-        case .passiveIncome: return "waveform.path.ecg"
-        case .sellingAssets: return "cart.fill"
+        case .passiveIncome: return "arrow.triangle.2.circlepath"
+        case .sellingAssets: return "tag.fill"
         case .sideHustle: return "hammer.fill"
         case .governmentBenefits: return "building.columns.fill"
         case .other: return "questionmark.circle"
@@ -87,14 +107,14 @@ enum IncomeSource: String, CaseIterable, Hashable, Equatable {
         case .freelance: return .indigo
         case .investments: return .purple
         case .rentalIncome: return .brown
-        case .businessProfits: return .orange
+        case .businessProfits: return Color.designSystem.deepBlue
         case .gifts: return .pink
         case .inheritance: return .gray
-        case .bonuses: return .yellow
+        case .bonuses: return .pink
         case .taxRefund: return Color.designSystem.deepBlue
         case .passiveIncome: return Color.designSystem.bubblegum
-        case .sellingAssets: return .red
-        case .sideHustle: return .gray
+        case .sellingAssets: return .brown
+        case .sideHustle: return .indigo
         case .governmentBenefits: return .primary
         case .other: return .secondary
         }
