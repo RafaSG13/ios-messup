@@ -16,11 +16,26 @@ final class AssistantActionCenter {
         let confirmLabel: String
     }
 
+    /// What the user sees on the activity card. The text the model reads is built separately by `AssistantActions`.
     struct ActionEvent: Identifiable, Equatable {
+        /// Reverts the change through the services.
+        typealias Undo = () async throws -> Void
+
         let id = UUID()
         let systemImage: String
+        /// What happened, localized: "Created expense".
         let title: String
+        /// Secondary line, already formatted for people (name, medium date, localized kind).
         let detail: String
+        /// The record's own name; `nil` when the event has no record (the card then leads with `title`).
+        var subject: String?
+        /// Money amount, formatted by the card in the user's currency.
+        var amount: Double?
+        var isDeletion = false
+        /// Present for creates and updates; deletions are confirmed up front instead.
+        var undo: Undo?
+
+        static func == (lhs: ActionEvent, rhs: ActionEvent) -> Bool { lhs.id == rhs.id }
     }
 
     /// The question the chat is showing, if any.

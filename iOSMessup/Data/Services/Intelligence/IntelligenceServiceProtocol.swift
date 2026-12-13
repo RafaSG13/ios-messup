@@ -37,14 +37,32 @@ extension IntelligenceAvailability {
         }
     }
 
-    /// What the user sees for this state (Settings status row and the assistant tab).
-    var statusText: LocalizedStringKey {
+    /// Full sentence for the assistant tab when the model can't be used.
+    var explanation: LocalizedStringKey {
         switch self {
-        case .available: "On"
-        case .appleIntelligenceNotEnabled: "Off. Turn it on in Settings ▸ Apple Intelligence & Siri"
-        case .deviceNotEligible: "Not supported on this device"
-        case .modelNotReady: "Getting ready…"
+        case .available: "Apple Intelligence is on."
+        case .appleIntelligenceNotEnabled: "Turn on Apple Intelligence in the Settings app, under Apple Intelligence & Siri."
+        case .deviceNotEligible: "This device doesn't support Apple Intelligence."
+        case .modelNotReady: "Apple Intelligence is downloading. This screen updates when it's ready."
+        case .unsupportedLanguage: "Apple Intelligence doesn't support your language yet."
+        }
+    }
+
+    var unavailableTitle: LocalizedStringKey {
+        switch self {
+        case .available, .deviceNotEligible: "Assistant unavailable"
+        case .appleIntelligenceNotEnabled: "Apple Intelligence is off"
+        case .modelNotReady: "Getting ready"
         case .unsupportedLanguage: "Language not supported"
+        }
+    }
+
+    var unavailableSystemImage: String {
+        switch self {
+        case .available, .deviceNotEligible: "sparkles"
+        case .appleIntelligenceNotEnabled: "switch.2"
+        case .modelNotReady: "arrow.down.circle"
+        case .unsupportedLanguage: "globe"
         }
     }
 }
