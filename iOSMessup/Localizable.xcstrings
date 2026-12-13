@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+
+    },
+    "%@ budget" : {
+
+    },
     "%@ is your top category, %@ of your spending" : {
       "localizations" : {
         "en" : {
@@ -14,36 +20,99 @@
     "%@ left" : {
 
     },
-    "%@ less than last month" : {
+    "%@ less than this time last month" : {
 
     },
-    "%@ less than last week" : {
+    "%@ less than this time last week" : {
 
     },
-    "%@ less than last year" : {
+    "%@ less than this time last year" : {
 
     },
-    "%@ more than last month" : {
+    "%@ more than this time last month" : {
 
     },
-    "%@ more than last week" : {
+    "%@ more than this time last week" : {
 
     },
-    "%@ more than last year" : {
+    "%@ more than this time last year" : {
 
     },
-    "%@ of %@" : {
+    "%@ of %@ · %@ left" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ of %2$@"
+            "value" : "%1$@ of %2$@ · %3$@ left"
+          }
+        }
+      }
+    },
+    "%@ of %@ · %@ used, %@ left" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ · %3$@ used, %4$@ left"
+          }
+        }
+      }
+    },
+    "%@ of %@ · over by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ · over by %3$@"
           }
         }
       }
     },
     "%@ over" : {
 
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@, no entries yet" : {
+
+    },
+    "%@, owes you %@, last activity %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, owes you %2$@, last activity %3$@"
+          }
+        }
+      }
+    },
+    "%@, settled up, last activity %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, settled up, last activity %2$@"
+          }
+        }
+      }
+    },
+    "%@, you owe %@, last activity %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, you owe %2$@, last activity %3$@"
+          }
+        }
+      }
     },
     "%lld category limits" : {
 
@@ -60,13 +129,19 @@
     "Add ${amount} for ${name}" : {
 
     },
-    "Add a coffee for 3.50 yesterday" : {
+    "Add ${amount} of income from ${name}" : {
+
+    },
+    "Add Expense" : {
+
+    },
+    "Add a coffee for %@ yesterday" : {
 
     },
     "Add a debt or a payment to start the history." : {
 
     },
-    "Add a person to track money you lend or borrow." : {
+    "Add an expense, income or debt first" : {
 
     },
     "Add entry" : {
@@ -75,16 +150,13 @@
     "Add expense" : {
 
     },
-    "Add Expense" : {
-
-    },
     "Add income" : {
 
     },
     "Add person" : {
 
     },
-    "Add your first expense to see it here." : {
+    "Add someone to track money you lend or borrow." : {
 
     },
     "Add your first expense to see your spending here." : {
@@ -103,22 +175,41 @@
         }
       }
     },
+    "Added %@ of income from %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Added %1$@ of income from %2$@."
+          }
+        }
+      }
+    },
     "Added person" : {
 
     },
-    "all settled" : {
+    "All currencies" : {
 
     },
-    "All transactions" : {
+    "All expenses" : {
+
+    },
+    "All settled up" : {
+
+    },
+    "All time" : {
 
     },
     "Allow access to contacts" : {
 
     },
+    "Am I within budget?" : {
+
+    },
     "Amount" : {
 
     },
-    "Answers are generated on device with your data." : {
+    "Answer cut off" : {
 
     },
     "Apple Intelligence" : {
@@ -130,13 +221,31 @@
     "Apple Intelligence couldn't complete the request. Try again." : {
 
     },
+    "Apple Intelligence does not support the current language." : {
+
+    },
     "Apple Intelligence doesn't support this language yet." : {
+
+    },
+    "Apple Intelligence doesn't support your language yet." : {
+
+    },
+    "Apple Intelligence is downloading. This screen updates when it's ready." : {
+
+    },
+    "Apple Intelligence is off" : {
+
+    },
+    "Apple Intelligence is on." : {
 
     },
     "Apple Intelligence isn't available right now." : {
 
     },
-    "Ask about your money or tell me what to do" : {
+    "Ask a question or tell me what to do. Answers are generated on device with your data." : {
+
+    },
+    "Ask about your money" : {
 
     },
     "Ask or tell Messup…" : {
@@ -171,6 +280,9 @@
         }
       }
     },
+    "Available" : {
+
+    },
     "Balance" : {
 
     },
@@ -186,6 +298,12 @@
     "Balance: you owe %@" : {
 
     },
+    "Balances" : {
+
+    },
+    "Bonuses" : {
+
+    },
     "Borrowed" : {
 
     },
@@ -195,13 +313,19 @@
     "Budget alerts" : {
 
     },
-    "Budget alerts tell you when you reach 80 % of your monthly budget and when you go over it. The weekly summary arrives on Sundays." : {
+    "Budget alerts tell you when you reach %@ of your monthly budget and when you go over it. The weekly reminder arrives every Sunday at 6 PM." : {
 
     },
     "Budget almost used" : {
 
     },
     "Budget exceeded" : {
+
+    },
+    "Budgets are monthly. Switch to Month to see yours." : {
+
+    },
+    "Business Profits" : {
 
     },
     "Calendar" : {
@@ -222,7 +346,28 @@
     "Category limits (optional)" : {
 
     },
+    "Change" : {
+
+    },
+    "Change currency to %@?" : {
+
+    },
+    "Change the amount" : {
+
+    },
+    "Change the category" : {
+
+    },
     "Check the details before saving." : {
+
+    },
+    "Compared with last month" : {
+
+    },
+    "Compared with last week" : {
+
+    },
+    "Compared with last year" : {
 
     },
     "Contacts" : {
@@ -231,10 +376,61 @@
     "Contacts access is off. Allow it in Settings or type a name below." : {
 
     },
+    "Content" : {
+
+    },
+    "Copy" : {
+
+    },
+    "Couldn't delete data" : {
+
+    },
+    "Couldn't delete expense" : {
+
+    },
+    "Couldn't delete income" : {
+
+    },
+    "Couldn't delete person" : {
+
+    },
+    "Couldn't duplicate income" : {
+
+    },
     "Couldn't find an expense in that text. Include an amount, like “Coffee 3.50”." : {
 
     },
+    "Couldn't get an answer" : {
+
+    },
+    "Couldn't load people" : {
+
+    },
+    "Couldn't load your data" : {
+
+    },
+    "Couldn't load your expenses" : {
+
+    },
     "Couldn't read that image. Try a clearer photo of the receipt." : {
+
+    },
+    "Couldn't restore income" : {
+
+    },
+    "Couldn't save entry" : {
+
+    },
+    "Couldn't save expense" : {
+
+    },
+    "Couldn't save income" : {
+
+    },
+    "Couldn't summarize" : {
+
+    },
+    "Couldn't undo" : {
 
     },
     "Created debt" : {
@@ -276,6 +472,24 @@
     "Delete %@?" : {
 
     },
+    "Delete Entry" : {
+
+    },
+    "Delete Expense" : {
+
+    },
+    "Delete Income" : {
+
+    },
+    "Delete Person" : {
+
+    },
+    "Delete all data" : {
+
+    },
+    "Delete all data?" : {
+
+    },
     "Delete budget?" : {
 
     },
@@ -286,9 +500,6 @@
 
     },
     "Delete income?" : {
-
-    },
-    "Delete my last expense" : {
 
     },
     "Delete person" : {
@@ -312,6 +523,9 @@
     "Deleted person" : {
 
     },
+    "Describe it" : {
+
+    },
     "Describe it, e.g. Coffee 3.50 by card yesterday" : {
 
     },
@@ -327,19 +541,31 @@
     "Dictation doesn't support this language yet." : {
 
     },
+    "Dictation unavailable" : {
+
+    },
     "Donations and Charity" : {
 
     },
     "Done" : {
 
     },
+    "Duplicate" : {
+
+    },
+    "Earlier messages restored. Messup doesn't remember them." : {
+
+    },
+    "Edit Expense" : {
+
+    },
+    "Edit and resend" : {
+
+    },
     "Edit budget" : {
 
     },
     "Edit entry" : {
-
-    },
-    "Edit Expense" : {
 
     },
     "Edit income" : {
@@ -354,7 +580,16 @@
     "Entertainment" : {
 
     },
+    "Everything else in Messup works without it." : {
+
+    },
+    "Existing amounts keep their numbers; only the symbol changes. Messup does not convert currencies." : {
+
+    },
     "Expenses" : {
+
+    },
+    "Expenses you add for this period show up here." : {
 
     },
     "Export data" : {
@@ -375,14 +610,45 @@
     "Food" : {
 
     },
+    "Freelance" : {
+
+    },
+    "From photo" : {
+
+    },
     "Generated by Apple Intelligence. It can make mistakes." : {
+
+    },
+    "Getting ready" : {
 
     },
     "Getting ready…" : {
 
     },
+    "Gifts" : {
+
+    },
+    "Go to current period" : {
+
+    },
+    "Go to the current period" : {
+
+    },
+    "Government Benefits" : {
+
+    },
     "Health and Wellness" : {
 
+    },
+    "Highest %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Highest %1$@, %2$@"
+          }
+        }
+      }
     },
     "Home" : {
 
@@ -402,28 +668,49 @@
     "Income" : {
 
     },
+    "Income source" : {
+
+    },
+    "Income − expenses ± money lent or borrowed" : {
+
+    },
+    "Inheritance" : {
+
+    },
     "Insights" : {
+
+    },
+    "Investments" : {
 
     },
     "Language not supported" : {
 
     },
-    "left to spend" : {
+    "Last month" : {
+
+    },
+    "Last week" : {
+
+    },
+    "Last year" : {
 
     },
     "Lent" : {
 
     },
+    "Lent & borrowed (net)" : {
+
+    },
     "Limit %@" : {
+
+    },
+    "Messup" : {
 
     },
     "Messup can show your contacts so you can pick who you lend to or borrow from. Contacts stay on your device." : {
 
     },
-    "Messup uses the on-device model to fill in expenses from text or receipts, suggest categories, summarize your spending, answer questions and make changes you ask for in the Assistant tab. Your data stays on your device." : {
-
-    },
-    "Messup: %@" : {
+    "Messup keeps all data and AI processing on this device. No account, no servers." : {
 
     },
     "Microphone access is off. Turn it on in Settings ▸ Messup." : {
@@ -432,10 +719,16 @@
     "Miscellaneous" : {
 
     },
+    "Money you lend lowers your period balance; repayments raise it." : {
+
+    },
     "Money you lend or pay back lowers your balance; money you borrow or get back raises it. If you already logged the full amount as an expense, log only your own share there." : {
 
     },
     "Month" : {
+
+    },
+    "Monthly budget" : {
 
     },
     "Monthly limit" : {
@@ -450,25 +743,28 @@
     "Name" : {
 
     },
-    "net owed to you" : {
+    "Net owed to you %@" : {
 
     },
-    "net you owe" : {
+    "Net you owe %@" : {
 
     },
     "New conversation" : {
 
     },
+    "New conversation. Earlier messages aren't remembered." : {
+
+    },
+    "New person…" : {
+
+    },
     "Next period" : {
 
     },
-    "No activity" : {
+    "No entries yet" : {
 
     },
-    "No debts" : {
-
-    },
-    "No expenses in this period" : {
+    "No expenses" : {
 
     },
     "No expenses in this period." : {
@@ -486,40 +782,52 @@
     "No income in this period" : {
 
     },
+    "No income logged yet this period" : {
+
+    },
     "No limit" : {
 
     },
-    "No transactions" : {
+    "No people yet" : {
 
     },
     "Not in your contacts" : {
 
     },
-    "Not set" : {
+    "Not now" : {
 
     },
-    "Not supported on this device" : {
+    "Not supported" : {
 
     },
     "Note (optional)" : {
 
     },
+    "Nothing logged for %@" : {
+
+    },
+    "Nothing spent in %@" : {
+
+    },
+    "Nothing was spent in this period." : {
+
+    },
     "Notifications" : {
 
     },
-    "Notifications are turned off for Messup. Enable them in the iOS Settings app." : {
+    "Notifications are off" : {
 
     },
-    "Off. Turn it on in Settings ▸ Apple Intelligence & Siri" : {
+    "Notifications are off for Messup in iOS Settings." : {
 
     },
     "OK" : {
 
     },
-    "On" : {
+    "Off" : {
 
     },
-    "On pace for %@" : {
+    "On-device model" : {
 
     },
     "Open Settings" : {
@@ -528,28 +836,28 @@
     "Open the app to see how your spending compares with last week." : {
 
     },
+    "Opens the budget editor" : {
+
+    },
+    "Opens the calendar" : {
+
+    },
     "Other" : {
 
     },
-    "over" : {
-
-    },
-    "Overview" : {
-
-    },
-    "owes you" : {
-
-    },
     "Owes you" : {
+
+    },
+    "Passive Income" : {
+
+    },
+    "Payment Method" : {
 
     },
     "Payment made" : {
 
     },
     "Payment method" : {
-
-    },
-    "Payment Method" : {
 
     },
     "Payment received" : {
@@ -565,6 +873,9 @@
 
     },
     "Period" : {
+
+    },
+    "Person" : {
 
     },
     "Person not found" : {
@@ -588,7 +899,19 @@
     "Previous period %@" : {
 
     },
+    "Received" : {
+
+    },
+    "Received · %@" : {
+
+    },
+    "Recent expenses" : {
+
+    },
     "Record an expense in Messup." : {
+
+    },
+    "Record income in Messup." : {
 
     },
     "Remove budget" : {
@@ -603,16 +926,34 @@
     "Renamed person" : {
 
     },
+    "Rental Income" : {
+
+    },
+    "Results · %@" : {
+
+    },
+    "Runs on this device. Your data never leaves it." : {
+
+    },
+    "Salary" : {
+
+    },
     "Save" : {
 
     },
     "Scan" : {
 
     },
+    "Scan receipt" : {
+
+    },
     "Search contacts" : {
 
     },
-    "Selected" : {
+    "Search people" : {
+
+    },
+    "Selling Assets" : {
 
     },
     "Send" : {
@@ -624,16 +965,28 @@
     "Set a budget" : {
 
     },
+    "Set a monthly budget to get budget alerts. The weekly reminder arrives every Sunday at 6 PM." : {
+
+    },
+    "Set budget" : {
+
+    },
+    "Set up" : {
+
+    },
     "Settings" : {
 
     },
     "Settle up" : {
 
     },
+    "Settled" : {
+
+    },
     "Settled up" : {
 
     },
-    "Social" : {
+    "Side Hustle" : {
 
     },
     "Something went wrong" : {
@@ -651,16 +1004,28 @@
     "Spent %@" : {
 
     },
-    "Status" : {
+    "Start a new conversation?" : {
+
+    },
+    "Stop" : {
 
     },
     "Stop dictation" : {
+
+    },
+    "Suggested" : {
 
     },
     "Suggested by Apple Intelligence" : {
 
     },
     "Summarize" : {
+
+    },
+    "Summary" : {
+
+    },
+    "Tax Refund" : {
 
     },
     "Taxes and Obligations" : {
@@ -678,10 +1043,41 @@
     "The conversation got too long, so it was restarted. Ask again." : {
 
     },
+    "The document camera is not available in previews." : {
+
+    },
     "The expense needs a name." : {
 
     },
+    "The income needs a name." : {
+
+    },
+    "The list of changes in this chat is cleared. The changes themselves stay." : {
+
+    },
     "Their %lld debts and payments are deleted too." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Their %lld debt or payment is deleted too."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Their %lld debts and payments are deleted too."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "They have no history." : {
 
     },
     "They owe you" : {
@@ -690,10 +1086,34 @@
     "They paid me back" : {
 
     },
+    "Thinking" : {
+
+    },
+    "Thinking…" : {
+
+    },
+    "This device does not support Apple Intelligence." : {
+
+    },
+    "This device doesn't support Apple Intelligence." : {
+
+    },
+    "This month" : {
+
+    },
+    "This period" : {
+
+    },
     "This person no longer exists." : {
 
     },
-    "Transactions" : {
+    "This removes every expense, income, budget and person from this device. This cannot be undone." : {
+
+    },
+    "This week" : {
+
+    },
+    "This year" : {
 
     },
     "Transportation" : {
@@ -702,7 +1122,31 @@
     "Travel" : {
 
     },
+    "Try Again" : {
+
+    },
+    "Try again" : {
+
+    },
+    "Turn it on in Settings ▸ Apple Intelligence & Siri." : {
+
+    },
+    "Turn on Apple Intelligence in the Settings app, under Apple Intelligence & Siri." : {
+
+    },
+    "Turn on notifications for Messup in the iOS Settings app to use this." : {
+
+    },
     "Type" : {
+
+    },
+    "Undo" : {
+
+    },
+    "Undo delete of %@" : {
+
+    },
+    "Undone" : {
 
     },
     "Updated budget" : {
@@ -726,13 +1170,19 @@
     "Week" : {
 
     },
-    "Weekly summary" : {
+    "Weekly reminder" : {
+
+    },
+    "What did I earn this month?" : {
 
     },
     "Who owes me money?" : {
 
     },
     "Year" : {
+
+    },
+    "You" : {
 
     },
     "You have spent %@ of your %@ monthly budget." : {
@@ -755,19 +1205,40 @@
         }
       }
     },
-    "you owe" : {
-
-    },
     "You owe" : {
 
     },
     "You spend %@ per day on average" : {
 
     },
-    "You: %@" : {
+    "Your data could not be read. Try again." : {
+
+    },
+    "Your data is safe. Try again in a moment." : {
+
+    },
+    "Your data is stored only on this iPhone. Export a CSV to keep a copy elsewhere." : {
+
+    },
+    "Your income could not be read." : {
+
+    },
+    "Your money, on this device only." : {
 
     },
     "Your week in Messup" : {
+
+    },
+    "left so far" : {
+
+    },
+    "more out than in so far" : {
+
+    },
+    "saved in %@" : {
+
+    },
+    "short in %@" : {
 
     }
   },
