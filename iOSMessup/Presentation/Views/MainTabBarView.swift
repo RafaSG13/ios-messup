@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-enum AppTab: Hashable {
+enum AppTab: String, Hashable {
     case expenses
     case income
     case assistant
@@ -17,7 +17,8 @@ enum AppTab: Hashable {
 
 struct MainTabBarView: View {
     @Environment(\.intelligenceService) private var intelligenceService
-    @State private var activeTab: AppTab = .expenses
+    // Restored with the scene (iPad, Stage Manager); a fresh launch opens Expenses.
+    @SceneStorage("activeTab") private var activeTab: AppTab = .expenses
     // Shared by Expenses and Income so switching tabs keeps the period.
     @State private var kind = PeriodKind.month
     @State private var anchor = Date.now

@@ -154,20 +154,6 @@ extension PeriodKind {
 // MARK: - Period
 
 extension Period {
-    /// "November 2026", "2026" or "9 Nov – 15 Nov", as the period picker shows it.
-    var label: String {
-        switch kind {
-        case .month:
-            return start.formatted(.dateTime.month(.wide).year())
-        case .year:
-            return start.formatted(.dateTime.year())
-        case .week:
-            let lastDay = calendar.date(byAdding: .day, value: -1, to: end) ?? end
-            let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
-            return "\(start.formatted(style)) – \(lastDay.formatted(style))"
-        }
-    }
-
     /// Spoken name of a `SpendBar.index`: the date for weeks and months, the month for years.
     func barName(for index: Int) -> String {
         switch kind {

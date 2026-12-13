@@ -74,18 +74,7 @@ struct PeriodPicker: View {
         }
     }
 
-    private var label: String {
-        switch kind {
-        case .month:
-            return period.start.formatted(.dateTime.month(.wide).year())
-        case .year:
-            return period.start.formatted(.dateTime.year())
-        case .week:
-            let lastDay = calendar.date(byAdding: .day, value: -1, to: period.end) ?? period.end
-            let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
-            return "\(period.start.formatted(style)) – \(lastDay.formatted(style))"
-        }
-    }
+    private var label: String { period.label }
 }
 
 // MARK: - Preview
