@@ -25,7 +25,7 @@ jobs:
 
   test:
     name: Test and coverage
-    runs-on: xcode-27
+    runs-on: xcode-27-xlarge
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
